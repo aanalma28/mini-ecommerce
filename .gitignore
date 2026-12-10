@@ -1,0 +1,93 @@
+# ============================================================
+# Dependencies
+# ============================================================
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# ============================================================
+# Build & test output
+# ============================================================
+/.next/
+/out/
+/build
+/coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# ============================================================
+# Environment & secrets
+# Jangan pernah commit kredensial. Sertakan contoh di .env.example
+# ============================================================
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.local
+*.pem
+*.key
+
+# ============================================================
+# Vercel
+# ============================================================
+.vercel
+
+# ============================================================
+# Supabase (CLI temp & local state)
+# ============================================================
+supabase/.temp
+supabase/.branches
+supabase/.env
+supabase/config.toml.bak
+
+# ============================================================
+# Logs
+# ============================================================
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ============================================================
+# OS & editor
+# ============================================================
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+
+# ============================================================
+# Testing
+# ============================================================
+/coverage/
+/playwright-report/
+/blob-report/
+/test-results/
+/.playwright/
+.eslintcache
+
+# ============================================================
+# Miscellaneous
+# ============================================================
+*.swp
+*.swo
+tmp/
+temp/
+.cache/
+.turbo/
+
+# ============================================================
+# CATATAN
+# Folder /docs sengaja TIDAK di-ignore karena berisi
+# dokumen PRD.md dan ERD.md yang harus ikut version control.
+# ============================================================

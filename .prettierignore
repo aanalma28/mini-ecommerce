@@ -1,0 +1,11 @@
+node_modules
+.next
+coverage
+playwright-report
+test-results
+blob-report
+package-lock.json
+next-env.d.ts
+docs
+AGENTS.md
+supabase/config.jsonc
