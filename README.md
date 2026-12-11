@@ -95,6 +95,7 @@ docs/
   SETUP.md                 # Supabase, reset DB, env, ongkir
   SEGMENTS.md              # status & gate per segmen
   DEPLOY.md                # deploy Vercel, env, cron, rollback
+  screenshots/             # screenshot production per peran (desktop + mobile)
 ```
 
 ## Status
