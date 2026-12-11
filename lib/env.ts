@@ -76,3 +76,9 @@ export function isSupabaseConfigured(): boolean {
     env.SUPABASE_SERVICE_ROLE_KEY,
   );
 }
+
+export function isSupabasePublicConfigured(): boolean {
+  const env = getServerEnv();
+
+  return Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+}

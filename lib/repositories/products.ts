@@ -1,4 +1,5 @@
 import { mapSupabaseError } from "@/lib/errors";
+import { isSupabasePublicConfigured } from "@/lib/env";
 import { resolvePagination, type Paginated, type PaginationInput } from "@/lib/pagination";
 import { createSupabasePublicClient, createSupabaseServiceClient } from "@/lib/supabase/server";
 import { sanitizeSearchTerm } from "@/lib/validation/common";
@@ -21,6 +22,11 @@ export type PublicProductQuery = PaginationInput & {
 export async function listPublicProducts(
   input: PublicProductQuery = {},
 ): Promise<Paginated<PublicProduct>> {
+  if (!isSupabasePublicConfigured()) {
+    const { page, perPage } = resolvePagination(input);
+    return { items: [], total: 0, page, perPage };
+  }
+
   const supabase = createSupabasePublicClient();
   const { page, perPage, from, to } = resolvePagination(input);
   let query = supabase
@@ -72,6 +78,10 @@ export async function getPublicProduct(
   storeSlug: string,
   productSlug: string,
 ): Promise<PublicProduct | null> {
+  if (!isSupabasePublicConfigured()) {
+    return null;
+  }
+
   const supabase = createSupabasePublicClient();
   const { data, error } = await supabase
     .from("products")
@@ -256,6 +266,10 @@ export async function listLowStockProducts(
 }
 
 export async function listFeaturedProducts(limit = 8): Promise<PublicProduct[]> {
+  if (!isSupabasePublicConfigured()) {
+    return [];
+  }
+
   const supabase = createSupabasePublicClient();
   const { data, error } = await supabase
     .from("products")

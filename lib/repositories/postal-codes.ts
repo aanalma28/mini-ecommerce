@@ -1,9 +1,14 @@
 import { mapSupabaseError } from "@/lib/errors";
+import { isSupabasePublicConfigured } from "@/lib/env";
 import { createSupabasePublicClient } from "@/lib/supabase/server";
 import { sanitizeSearchTerm } from "@/lib/validation/common";
 import type { PostalCode } from "@/types/domain";
 
 export async function searchPostalCodes(query: string, limit = 8): Promise<PostalCode[]> {
+  if (!isSupabasePublicConfigured()) {
+    return [];
+  }
+
   const term = sanitizeSearchTerm(query);
 
   if (term.length < 2) {
@@ -26,6 +31,10 @@ export async function searchPostalCodes(query: string, limit = 8): Promise<Posta
 }
 
 export async function getPostalCodeByCode(code: string): Promise<PostalCode[]> {
+  if (!isSupabasePublicConfigured()) {
+    return [];
+  }
+
   const supabase = createSupabasePublicClient();
   const { data, error } = await supabase
     .from("postal_codes")

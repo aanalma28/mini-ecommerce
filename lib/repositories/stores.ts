@@ -1,4 +1,5 @@
 import { AppError, mapSupabaseError } from "@/lib/errors";
+import { isSupabasePublicConfigured } from "@/lib/env";
 import { resolvePagination, type Paginated, type PaginationInput } from "@/lib/pagination";
 import { createSupabasePublicClient, createSupabaseServiceClient } from "@/lib/supabase/server";
 import { sanitizeSearchTerm, slugify } from "@/lib/validation/common";
@@ -9,6 +10,11 @@ import type { Store, StoreStatus } from "@/types/domain";
 export async function listPublicStores(
   input: PaginationInput & { q?: string } = {},
 ): Promise<Paginated<Store>> {
+  if (!isSupabasePublicConfigured()) {
+    const { page, perPage } = resolvePagination(input);
+    return { items: [], total: 0, page, perPage };
+  }
+
   const supabase = createSupabasePublicClient();
   const { page, perPage, from, to } = resolvePagination(input);
   let query = supabase.from("stores").select("*", { count: "exact" }).eq("status", "active");
@@ -36,6 +42,10 @@ export async function listPublicStores(
 }
 
 export async function getPublicStoreBySlug(slug: string): Promise<Store | null> {
+  if (!isSupabasePublicConfigured()) {
+    return null;
+  }
+
   const supabase = createSupabasePublicClient();
   const { data, error } = await supabase
     .from("stores")

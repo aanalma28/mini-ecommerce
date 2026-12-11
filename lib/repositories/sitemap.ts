@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isSupabasePublicConfigured } from "@/lib/env";
 import { mapSupabaseError } from "@/lib/errors";
 import { createSupabasePublicClient } from "@/lib/supabase/server";
 
@@ -15,6 +16,10 @@ type ProductSitemapRow = {
 };
 
 export async function getSitemapEntries(): Promise<SitemapEntry[]> {
+  if (!isSupabasePublicConfigured()) {
+    return [{ path: "/" }, { path: "/produk" }];
+  }
+
   const supabase = createSupabasePublicClient();
   const [stores, products] = await Promise.all([
     supabase
