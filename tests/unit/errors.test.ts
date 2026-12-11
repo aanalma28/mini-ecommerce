@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { AppError, mapSupabaseError, toErrorResponse } from "@/lib/errors";
 
@@ -43,5 +44,17 @@ describe("toErrorResponse", () => {
 
     expect(response.status).toBe(500);
     expect(response.body.error.code).toBe("INTERNAL");
+  });
+
+  it("mengubah ZodError menjadi VALIDATION_ERROR 400", () => {
+    try {
+      z.object({ email: z.string().min(5) }).parse({ email: "x" });
+    } catch (error) {
+      const response = toErrorResponse(error);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe("VALIDATION_ERROR");
+      expect(response.body.error.details).toBeTruthy();
+    }
   });
 });

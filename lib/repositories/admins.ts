@@ -40,6 +40,18 @@ export async function touchLastLogin(adminId: string): Promise<void> {
   }
 }
 
+export async function updateAdminPassword(adminId: string, passwordHash: string): Promise<void> {
+  const supabase = createSupabaseServiceClient();
+  const { error } = await supabase
+    .from("admins")
+    .update({ password_hash: passwordHash })
+    .eq("id", adminId);
+
+  if (error) {
+    throw mapSupabaseError(error, "Gagal memperbarui password.");
+  }
+}
+
 export async function getSuperadminId(): Promise<string | null> {
   const supabase = createSupabaseServiceClient();
   const { data, error } = await supabase

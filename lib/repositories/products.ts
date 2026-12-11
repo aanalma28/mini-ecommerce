@@ -4,10 +4,11 @@ import { createSupabasePublicClient, createSupabaseServiceClient } from "@/lib/s
 import { sanitizeSearchTerm } from "@/lib/validation/common";
 import type { ProductInput, ProductUpdateInput } from "@/lib/validation/product";
 import type { TablesInsert, TablesUpdate } from "@/types/database";
-import type { ProductStatus, ProductWithImages, PublicProduct } from "@/types/domain";
+import type { Product, ProductStatus, ProductWithImages, PublicProduct } from "@/types/domain";
 
 const PRODUCT_SELECT = "*, product_images(*)";
-const PUBLIC_PRODUCT_SELECT = "*, product_images(*), stores!inner(id,name,slug,status)";
+const PUBLIC_PRODUCT_SELECT =
+  "*, product_images(*), stores!inner(id,name,slug,status,origin_city,origin_province,whatsapp_number)";
 
 export type PublicProductQuery = PaginationInput & {
   q?: string;
@@ -142,6 +143,21 @@ export async function getProductForStore(
   }
 
   return (data as unknown as ProductWithImages | null) ?? null;
+}
+
+export async function getProductsByIds(productIds: string[]): Promise<Product[]> {
+  if (productIds.length === 0) {
+    return [];
+  }
+
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase.from("products").select("*").in("id", productIds);
+
+  if (error) {
+    throw mapSupabaseError(error);
+  }
+
+  return (data ?? []) as Product[];
 }
 
 export async function createProduct(

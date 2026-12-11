@@ -24,7 +24,10 @@ export type ProductWithImages = Product & {
 };
 
 export type PublicProduct = ProductWithImages & {
-  stores: Pick<Store, "id" | "name" | "slug" | "status"> | null;
+  stores: Pick<
+    Store,
+    "id" | "name" | "slug" | "status" | "origin_city" | "origin_province" | "whatsapp_number"
+  > | null;
 };
 
 export type OrderWithItems = Order & {

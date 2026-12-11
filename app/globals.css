@@ -127,3 +127,16 @@
     @apply font-sans;
   }
 }
+
+/* Target sentuh minimal 44px pada perangkat sentuh (PRD 11.5). */
+@media (pointer: coarse) {
+  [data-slot="button"] {
+    min-height: 2.75rem;
+  }
+  [data-slot="button"][data-size^="icon"] {
+    min-width: 2.75rem;
+  }
+  select {
+    min-height: 2.75rem;
+  }
+}

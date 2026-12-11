@@ -49,7 +49,9 @@ openssl rand -base64 32
 
 ## 2. Baseline database
 
-**Status: `0001_init.sql` + `seed.sql` sudah dijalankan** pada 10 Desember 2026.
+**Status: `0001_init.sql`, `0002_auth.sql`, `0003_checkout.sql`,
+`0004_order_status.sql`, `0005_rate_limits.sql`, dan `seed.sql` sudah
+dijalankan** pada 10 Desember 2026.
 
 Tabel yang ada di schema `public`:
 
@@ -87,14 +89,24 @@ alter default privileges in schema public
 Lalu jalankan berurutan:
 
 1. [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql)
-2. [`supabase/seed.sql`](../supabase/seed.sql)
+2. [`supabase/migrations/0002_auth.sql`](../supabase/migrations/0002_auth.sql)
+3. [`supabase/migrations/0003_checkout.sql`](../supabase/migrations/0003_checkout.sql)
+4. [`supabase/migrations/0004_order_status.sql`](../supabase/migrations/0004_order_status.sql)
+5. [`supabase/migrations/0005_rate_limits.sql`](../supabase/migrations/0005_rate_limits.sql)
+6. [`supabase/seed.sql`](../supabase/seed.sql)
+7. [`supabase/seed-postal-codes.sql`](../supabase/seed-postal-codes.sql)
 
 Jika memakai `psql` dari mesin yang mendukung pooler:
 
 ```bash
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction \
   -f supabase/migrations/0001_init.sql \
-  -f supabase/seed.sql
+  -f supabase/migrations/0002_auth.sql \
+  -f supabase/migrations/0003_checkout.sql \
+  -f supabase/migrations/0004_order_status.sql \
+  -f supabase/migrations/0005_rate_limits.sql \
+  -f supabase/seed.sql \
+  -f supabase/seed-postal-codes.sql
 ```
 
 ### Seed superadmin
@@ -144,6 +156,7 @@ select public.set_store_status('<store_id>'::uuid, 'suspended', '<superadmin_id>
   `origin_city_id`, `origin_city`, `origin_province`, `origin_postal_code`,
   `origin_address`.
 - `origin_city_id` adalah ID kota/kabupaten dari API RajaOngkir.
+- `RAJAONGKIR_COURIERS` default `jne,tiki,pos` untuk paket Starter.
 - Penjual mengisi lokasi ini lewat dashboard (Segmen 7). Sebelum lengkap,
   toko tidak bisa diaktifkan dan checkout ke toko tersebut diblokir.
 - Sesuaikan `RAJAONGKIR_BASE_URL` dengan paket yang dipakai:
@@ -200,9 +213,14 @@ Jika `ALLOW_DB_TESTS` tidak diisi, suite integration akan **skip** (bukan gagal)
 - [x] `RAJAONGKIR_SHIPPING_COST_API_KEY` terisi
 - [x] Schema public bersih sebelum baseline
 - [x] `0001_init.sql` berhasil dijalankan
+- [x] `0002_auth.sql` berhasil dijalankan
+- [x] `0003_checkout.sql` berhasil dijalankan
+- [x] `0004_order_status.sql` berhasil dijalankan
+- [x] `0005_rate_limits.sql` berhasil dijalankan
 - [x] `seed.sql` berhasil dijalankan
+- [x] `seed-postal-codes.sql` berhasil dijalankan (38 contoh)
 - [x] `store_settings` lama tidak ada; `stores` ada
-- [x] 10 tabel + 4 view + 17 policy terverifikasi
+- [x] 11 tabel + 4 view + 17 policy terverifikasi
 - [x] `ALLOW_DB_TESTS=1 npm run test:integration` lolos (16 test)
 - [x] Data uji integration dibersihkan (0 sisa)
 - [x] `npm run dev` berjalan dan `/api/health` mengembalikan `status: ok`

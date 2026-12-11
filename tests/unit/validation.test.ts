@@ -8,7 +8,7 @@ import {
 } from "@/lib/validation/common";
 import { cartEventSchema } from "@/lib/validation/product";
 import { productInputSchema } from "@/lib/validation/product";
-import { registerSellerSchema } from "@/lib/validation/store";
+import { registerSellerSchema, storeSettingsSchema } from "@/lib/validation/store";
 
 describe("normalisasi nomor HP", () => {
   it("mengubah 08xx, +62, dan 62 menjadi format 62", () => {
@@ -96,6 +96,32 @@ describe("productInputSchema", () => {
         price: 60000,
         stock: -1,
         weightGrams: 100,
+      }),
+    ).toThrowError();
+  });
+});
+
+describe("storeSettingsSchema", () => {
+  it("menormalisasi WhatsApp dan mengisi ambang stok default", () => {
+    const parsed = storeSettingsSchema.parse({
+      name: "Toko Baru",
+      slug: "toko-baru",
+      whatsappNumber: "0812-3456-7890",
+      originPostalCode: "10110",
+      originCity: "Jakarta Pusat",
+      originProvince: "DKI Jakarta",
+    });
+
+    expect(parsed.whatsappNumber).toBe("6281234567890");
+    expect(parsed.lowStockThreshold).toBe(5);
+  });
+
+  it("menolak slug tidak valid", () => {
+    expect(() =>
+      storeSettingsSchema.parse({
+        name: "Toko",
+        slug: "Toko Baru!",
+        whatsappNumber: "081234567890",
       }),
     ).toThrowError();
   });

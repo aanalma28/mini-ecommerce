@@ -27,7 +27,13 @@ export const productInputSchema = productFieldsSchema.refine(
 
 export type ProductInput = z.infer<typeof productFieldsSchema>;
 
-export const productUpdateSchema = productFieldsSchema.partial();
+export const productUpdateSchema = productFieldsSchema
+  .omit({ status: true, isFeatured: true })
+  .partial()
+  .extend({
+    status: productStatusSchema.optional(),
+    isFeatured: z.boolean().optional(),
+  });
 
 export type ProductUpdateInput = z.infer<typeof productUpdateSchema>;
 

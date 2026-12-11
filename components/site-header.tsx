@@ -1,6 +1,7 @@
-import { ShoppingBag, Store } from "lucide-react";
+import { Store } from "lucide-react";
 import Link from "next/link";
 
+import { CartSheet } from "@/components/store/cart-sheet";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/lib/site";
 
@@ -21,20 +22,14 @@ export function SiteHeader() {
 
         <nav aria-label="Navigasi utama" className="hidden items-center gap-1 sm:flex">
           <Button asChild variant="ghost" size="sm">
-            <Link href="/#katalog">Katalog</Link>
+            <Link href="/produk">Katalog</Link>
           </Button>
           <Button asChild variant="ghost" size="sm">
-            <Link href="/#cara-kerja">Cara kerja</Link>
+            <Link href="/#toko">Toko</Link>
           </Button>
         </nav>
 
-        <Button asChild variant="outline" size="sm" className="gap-2">
-          <Link href="/cart">
-            <ShoppingBag className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Keranjang</span>
-            <span className="sr-only sm:hidden">Keranjang belanja</span>
-          </Link>
-        </Button>
+        <CartSheet />
       </div>
     </header>
   );

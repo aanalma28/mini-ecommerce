@@ -37,6 +37,13 @@ export type StoreSettingsInput = z.infer<typeof storeSettingsSchema>;
 
 export const storeStatusSchema = z.enum(["pending", "active", "suspended"]);
 
+export const storeListQuerySchema = z.object({
+  status: storeStatusSchema.optional(),
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  perPage: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export const setStoreStatusSchema = z.object({
   status: storeStatusSchema,
   rejectionReason: z.string().trim().max(500).optional(),

@@ -20,7 +20,7 @@
 6. **Soft delete produk.** Produk yang sudah dipesan diarsipkan, bukan dihapus permanen.
 7. **Uang memakai `numeric`**, waktu memakai `timestamptz` (ditampilkan WIB).
 8. **Approval toko.** Toko baru `pending`; superadmin mengubah status dan mengaktifkan akun pemilik.
-9. **Satu API key RajaOngkir global**, tetapi origin (`origin_city_id`, `origin_postal_code`) disimpan per toko.
+9. **Satu API key RajaOngkir global**, tetapi origin (`origin_city`, `origin_postal_code`) disimpan per toko. `origin_city_id` (ID destinasi RajaOngkir) diisi saat modul ongkir (S6).
 10. **RLS aktif.** Operasi tulis dari aplikasi memakai `service_role` di server; Realtime memakai JWT admin dengan `store_id`.
 
 ---
@@ -263,7 +263,7 @@ erDiagram
 | `approved_by` | uuid | yes | — | FK → `admins.id` |
 | `created_at` / `updated_at` | timestamptz | no | `now()` | — |
 
-**Constraint penting:** toko tidak bisa `active` jika `origin_city_id` atau `origin_postal_code` kosong.
+**Constraint penting:** toko tidak bisa `active` jika `origin_city` atau `origin_postal_code` kosong. `origin_city_id` boleh diisi belakangan.
 
 ### 3.4 `categories`
 
@@ -378,7 +378,34 @@ Unik: `(postal_code, village, district)`.
 | `line_total` | numeric(16,2) | no | Generated |
 | `created_at` | timestamptz | no | — |
 
-### 3.11 Enum
+### 3.11 `auth_attempts`
+
+| Kolom | Tipe | Null | Keterangan |
+| --- | --- | --- | --- |
+| `id` | bigint identity | no | PK |
+| `action` | text | no | `login`/`register`/`refresh`/`password` |
+| `identifier_hash` | text | no | SHA-256 email/identifier |
+| `ip` | inet | yes | IP percobaan |
+| `success` | boolean | no | Default false |
+| `created_at` | timestamptz | no | — |
+
+Dipakai untuk rate limit login (5 kegagalan/15 menit per email atau IP) dan
+registrasi (5 percobaan/jam per IP). RLS aktif tanpa policy; hanya
+`service_role`.
+
+### 3.12 `rate_limit_buckets`
+
+| Kolom | Tipe | Null | Keterangan |
+| --- | --- | --- | --- |
+| `key` | text | no | PK; `scope:` + SHA-256 identitas |
+| `count` | integer | no | Jumlah permintaan pada window |
+| `reset_at` | timestamptz | no | Akhir window |
+| `updated_at` | timestamptz | no | Untuk cleanup cron |
+
+Dipakai rate limit endpoint publik. RLS aktif tanpa policy; hanya
+`service_role` dan fungsi `consume_rate_limit()`.
+
+### 3.13 Enum
 
 | Enum | Nilai |
 | --- | --- |
@@ -388,7 +415,7 @@ Unik: `(postal_code, village, district)`.
 | `order_status` | `pending`, `whatsapp_sent`, `confirmed`, `processing`, `shipped`, `completed`, `cancelled` |
 | `cart_event_type` | `add`, `update`, `remove`, `clear`, `checkout_started`, `checkout_completed` |
 
-### 3.12 View
+### 3.14 View
 
 | View | Isi |
 | --- | --- |
@@ -495,7 +522,7 @@ Table stores {
     owner_id
   }
 
-  Note: 'Toko tidak boleh active tanpa origin_city_id & origin_postal_code.'
+  Note: 'Toko tidak boleh active tanpa origin_city & origin_postal_code.'
 }
 
 Table categories {
@@ -634,6 +661,31 @@ Table order_items {
     product_id
   }
 }
+
+Table auth_attempts {
+  id bigint [pk, increment]
+  action text [not null, note: 'login | register | refresh | password']
+  identifier_hash text [not null]
+  ip inet
+  success boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (action, identifier_hash, created_at)
+    (action, ip, created_at)
+  }
+}
+
+Table rate_limit_buckets {
+  key text [pk]
+  count integer [not null, default: 0]
+  reset_at timestamptz [not null]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    updated_at
+  }
+}
 ```
 
 ---
@@ -643,7 +695,12 @@ Table order_items {
 SQL DDL lengkap dan **source of truth** ada di:
 
 - [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql) — enum, tabel, index, trigger, view, RLS, fungsi registrasi/approval, Realtime, storage.
+- [`supabase/migrations/0002_auth.sql`](../supabase/migrations/0002_auth.sql) — `auth_attempts` + relaksasi constraint origin toko.
+- [`supabase/migrations/0003_checkout.sql`](../supabase/migrations/0003_checkout.sql) — RPC `create_checkout` atomik (order per toko, stok, idempotensi).
+- [`supabase/migrations/0004_order_status.sql`](../supabase/migrations/0004_order_status.sql) — RPC `set_order_status` (restore stok saat `cancelled`, idempoten).
+- [`supabase/migrations/0005_rate_limits.sql`](../supabase/migrations/0005_rate_limits.sql) — `rate_limit_buckets` + RPC `consume_rate_limit`.
 - [`supabase/seed.sql`](../supabase/seed.sql) — superadmin awal + kategori.
+- [`supabase/seed-postal-codes.sql`](../supabase/seed-postal-codes.sql) — contoh kode pos untuk autocomplete.
 
 Isi ringkas migrasi:
 
@@ -651,12 +708,12 @@ Isi ringkas migrasi:
 | --- | --- |
 | Ekstensi | `pgcrypto`, `citext`, `pg_trgm` |
 | Enum | `admin_role`, `store_status`, `product_status`, `order_status`, `cart_event_type` |
-| Tabel | 10 tabel (lihat kamus) |
+| Tabel | 12 tabel (lihat kamus), termasuk `auth_attempts` dan `rate_limit_buckets` |
 | Index | `store_id` + status, trigram pencarian, unique `(checkout_token, store_id)` |
 | Trigger | `updated_at` otomatis |
 | View | 4 view pelaporan |
 | RLS | public hanya toko/produk aktif; seller hanya `store_id` sendiri; superadmin semua |
-| Fungsi | `register_seller()`, `set_store_status()` (transaksional, `service_role` saja) |
+| Fungsi | `register_seller()`, `set_store_status()` (transaksional, `service_role` saja); `create_checkout()` untuk order split atomik; `set_order_status()` untuk ubah status + restore stok; `consume_rate_limit()` untuk rate limit terdistribusi |
 | Realtime | **Broadcast** (topik HMAC); tanpa Postgres Changes pada MVP |
 | Storage | bucket publik `product-images` |
 > Baseline ini **squash**. Database single-tenant lama harus di-reset lebih dulu (lihat `docs/SETUP.md`). Jangan menjalankan `0001_init.sql` di atas skema lama.
@@ -665,6 +722,11 @@ Isi ringkas migrasi:
 
 Klaim ini dipakai jika ada akses langsung ke database (defense in depth).
 Realtime dashboard **tidak** memakai Postgres Changes; lihat §6.5.
+
+> Aplikasi memakai access token custom (`role` = `seller`/`superadmin`,
+> `storeId`, `sid`) yang diverifikasi oleh `proxy.ts` dan API server. Contoh
+> di atas adalah format klaim yang diharapkan RLS bila database diakses
+> langsung; token aplikasi tidak dikirim ke Supabase.
 
 ```json
 {
@@ -685,8 +747,11 @@ Superadmin memakai `app_metadata.role = "superadmin"` dan `store_id = null`.
 | --- | --- |
 | `register_seller(...)` | Insert `admins` (seller, nonaktif) + `stores` (pending) dalam satu transaksi |
 | `set_store_status(store_id, status, actor)` | Approve/suspend toko sekaligus aktif/nonaktifkan akun pemilik |
+| `create_checkout(payload)` | Membuat satu order per toko, memotong stok atomik, menyimpan snapshot item, dan idempoten berdasarkan `checkout_token`; hanya `service_role` |
+| `set_order_status(order_id, store_id, status)` | Mengubah status order dengan scope toko; restore stok sekali saat `cancelled`; order batal tidak dapat diaktifkan lagi; hanya `service_role` |
+| `consume_rate_limit(key, limit, window_seconds)` | Fixed-window rate limit atomik; mengembalikan `allowed`, `remaining`, `reset_at`; hanya `service_role` |
 
-Keduanya `SECURITY DEFINER` dan hanya diberikan ke `service_role`.
+Semua fungsi `SECURITY DEFINER` dan hanya diberikan ke `service_role`.
 
 ---
 
@@ -736,6 +801,8 @@ event cart milik seller B.
 | `cart_events` | 90 hari, lalu hapus/agregasi |
 | `orders` | Permanen |
 | `admin_sessions` | Dibersihkan 7 hari setelah `expires_at` |
+| `auth_attempts` | 90 hari (cron cleanup) |
+| `rate_limit_buckets` | 1 hari (cron cleanup) |
 | `postal_codes` | Permanen |
 
 ### 6.5 Realtime Broadcast

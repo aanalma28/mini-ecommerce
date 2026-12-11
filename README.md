@@ -18,7 +18,7 @@ superadmin sebelum aktif.
 
 ## Prasyarat
 
-- Node.js **24.15+**
+- Node.js **20.9+** (disarankan 22/24)
 - npm 11+
 - Satu project Supabase
 
@@ -35,7 +35,8 @@ Buka <http://localhost:3000>. **Penting:** `NEXT_PUBLIC_SUPABASE_URL` harus
 berupa URL HTTPS project (`https://<ref>.supabase.co`), bukan connection string
 `postgresql://`. Connection string disimpan di `SUPABASE_DB_URL` (server-only).
 
-Panduan lengkap: [`docs/SETUP.md`](docs/SETUP.md).
+Panduan lengkap: [`docs/SETUP.md`](docs/SETUP.md). Untuk deploy Vercel,
+environment production, cron, dan rollback: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Script
 
@@ -48,21 +49,41 @@ Panduan lengkap: [`docs/SETUP.md`](docs/SETUP.md).
 | `npm test`                                  | Unit & component test                             |
 | `npm run test:watch`                        | Vitest watch                                      |
 | `ALLOW_DB_TESTS=1 npm run test:integration` | Integration test (data uji + cleanup di DB utama) |
-| `npm run test:e2e`                          | Playwright E2E                                    |
+| `ALLOW_DB_TESTS=1 npm run test:e2e`         | E2E production (build + start di port 3101)       |
 | `npm run format`                            | Prettier                                          |
 
 ## Struktur
 
 ```
 app/
-  (store)/                 # placeholder storefront (diganti Segmen 5)
-  api/health/              # health check
+  (store)/                 # storefront, katalog, toko, cart, checkout
+  admin/                   # login, dashboard seller/superadmin
+  api/                     # health, auth, checkout, seller, superadmin, cron
+  daftar-penjual/          # registrasi penjual publik
+  robots.ts / sitemap.ts   # SEO
   layout.tsx
 components/
+  admin/                   # dashboard, produk, pesanan, pengaturan
+  auth/                    # form login/register, logout, guard UI
+  checkout/                # checkout 3 langkah
+  store/                   # katalog, cart, produk, toko
   ui/                      # komponen shadcn/ui
-lib/                       # env, format, konfigurasi situs
+lib/
+  api/                     # error handler + rate limit
+  auth/                    # JWT, session, password, CSRF
+  cart/                    # cart v2 + tracking
+  realtime/                # topik HMAC + broadcast
+  repositories/            # akses data per entitas
+  shipping/                # RajaOngkir
+  supabase/                # client server/public/browser
+  validation/              # skema Zod
+proxy.ts                   # guard peran + CSP nonce admin (Next 16)
 supabase/
   migrations/0001_init.sql # baseline marketplace
+  migrations/0002_auth.sql # rate limit auth
+  migrations/0003_checkout.sql # checkout split atomik
+  migrations/0004_order_status.sql # status order + restore stok
+  migrations/0005_rate_limits.sql # rate limit endpoint publik
   seed.sql                 # superadmin + kategori
 tests/
   unit/                    # unit & component test
@@ -73,19 +94,27 @@ docs/
   ERD.md                   # ERD + DBML + referensi SQL
   SETUP.md                 # Supabase, reset DB, env, ongkir
   SEGMENTS.md              # status & gate per segmen
+  DEPLOY.md                # deploy Vercel, env, cron, rollback
 ```
 
 ## Status
 
-**S1 selesai. S2 (baseline marketplace + data layer) selesai dan menunggu
-review.** Berikutnya: auth seller/superadmin, registrasi, dan approval (S3).
-Lihat [`docs/SEGMENTS.md`](docs/SEGMENTS.md).
+**S1–S9 kode selesai — S9 menunggu review; deploy Vercel tertunda.** S9
+mencakup security headers + CSP, rate limit endpoint publik, health check
+DB/storage, robots/sitemap, audit aksesibilitas WCAG, matriks responsive, E2E
+production, dan runbook deploy. Deploy belum dijalankan karena CLI Vercel belum
+login; lihat [`docs/DEPLOY.md`](docs/DEPLOY.md). Status detail di
+[`docs/SEGMENTS.md`](docs/SEGMENTS.md).
 
 ## Keamanan
 
 - `SUPABASE_SERVICE_ROLE_KEY` dan `SUPABASE_DB_URL` hanya untuk server.
 - Jangan commit `.env.local`.
+- CSP global + CSP nonce untuk `/admin`; HSTS aktif saat URL production HTTPS.
+- Rate limit login/registrasi serta checkout, event cart, ongkir, kode pos, dan
+  token realtime.
 - Baseline `0001_init.sql` bersifat squash: reset schema `public` sebelum
   menjalankannya.
 - Integration test hanya berjalan dengan `ALLOW_DB_TESTS=1` dan menolak
   `NODE_ENV=production`.
+- E2E sekarang menjalankan build production di port 3101 secara otomatis.

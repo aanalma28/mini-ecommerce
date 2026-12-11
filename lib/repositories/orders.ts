@@ -1,4 +1,4 @@
-import { mapSupabaseError } from "@/lib/errors";
+import { AppError, mapSupabaseError } from "@/lib/errors";
 import { resolvePagination, type Paginated, type PaginationInput } from "@/lib/pagination";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
 import type { OrderStatus, OrderWithItems, OrderWithStore } from "@/types/domain";
@@ -92,19 +92,33 @@ export async function updateOrderStatus(
   status: OrderStatus,
 ): Promise<OrderWithItems> {
   const supabase = createSupabaseServiceClient();
+  const { error: statusError } = await supabase.rpc("set_order_status", {
+    p_order_id: orderId,
+    p_store_id: storeId,
+    p_status: status,
+  });
+
+  if (statusError) {
+    if (statusError.code === "P0007") {
+      throw new AppError("NOT_FOUND", "Pesanan tidak ditemukan.");
+    }
+
+    if (statusError.code === "P0008") {
+      throw new AppError("CONFLICT", "Pesanan yang sudah dibatalkan tidak dapat diubah lagi.");
+    }
+
+    throw mapSupabaseError(statusError, "Gagal memperbarui status pesanan.");
+  }
+
   const { data, error } = await supabase
     .from("orders")
-    .update({
-      status,
-      completed_at: status === "completed" ? new Date().toISOString() : null,
-    })
+    .select(ORDER_SELECT)
     .eq("id", orderId)
     .eq("store_id", storeId)
-    .select(ORDER_SELECT)
     .single();
 
   if (error) {
-    throw mapSupabaseError(error, "Gagal memperbarui status pesanan.");
+    throw mapSupabaseError(error, "Gagal membaca pesanan setelah pembaruan.");
   }
 
   return data as unknown as OrderWithItems;

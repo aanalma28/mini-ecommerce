@@ -1,3 +1,5 @@
+import { ZodError } from "zod";
+
 export type AppErrorCode =
   | "VALIDATION_ERROR"
   | "UNAUTHORIZED"
@@ -74,6 +76,19 @@ export function toErrorResponse(error: unknown): {
   status: number;
   body: { error: { code: AppErrorCode; message: string; details?: unknown } };
 } {
+  if (error instanceof ZodError) {
+    return {
+      status: 400,
+      body: {
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Data tidak valid.",
+          details: error.flatten(),
+        },
+      },
+    };
+  }
+
   const appError =
     error instanceof AppError
       ? error

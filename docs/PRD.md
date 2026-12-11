@@ -151,17 +151,18 @@ app/
   daftar-penjual/page.tsx
   admin/
     login/page.tsx
-    (seller)/                        # guard seller
-      dashboard/page.tsx
-      produk/...
-      pesanan/...
-      insight/page.tsx
-      pengaturan/page.tsx
-    (superadmin)/                    # guard superadmin
-      dashboard/page.tsx
-      toko/page.tsx
-      pesanan/page.tsx
-  api/...
+    refresh/page.tsx                 # pemulihan sesi via refresh token
+    (protected)/
+      layout.tsx                     # guard + shell admin
+      dashboard/page.tsx             # seller
+      products/page.tsx              # daftar produk seller
+      products/new/page.tsx
+      products/[id]/edit/page.tsx
+      superadmin/page.tsx            # superadmin
+  api/
+    auth/...
+    superadmin/...
+proxy.ts                             # guard peran (Next 16)
 ```
 
 ---
@@ -267,7 +268,7 @@ Prioritas: **M** Must, **S** Should, **C** Could.
 | AUT-03 | Superadmin menyetujui/menolak/suspend toko | M | Perubahan status + `approved_at/by`; akun ikut aktif/nonaktif |
 | AUT-04 | Login email + password (bcrypt) | M | Cost ≥ 12; pesan error generik |
 | AUT-05 | JWT httpOnly + refresh rotation | M | Access 15 menit, refresh 7 hari; sesi bisa dicabut |
-| AUT-06 | Middleware per peran | M | Seller tidak bisa membuka route superadmin, dan sebaliknya |
+| AUT-06 | Proxy per peran (Next 16) | M | Seller tidak bisa membuka route superadmin, dan sebaliknya |
 | AUT-07 | Rate limit & lockout login | M | 5 percobaan/15 menit per IP+email |
 | AUT-08 | Logout & ubah password | M | Ubah password mencabut sesi lain |
 | AUT-09 | CSRF protection | M | Cek Origin/Referer + SameSite |
@@ -313,7 +314,7 @@ Prioritas: **M** Must, **S** Should, **C** Could.
 | --- | --- | --- | --- |
 | SET-01 | Profil toko: nama, slug, tagline, deskripsi, logo | M | Slug unik; perubahan tercermin di storefront |
 | SET-02 | Nomor WhatsApp tujuan checkout | M | Normalisasi `62...`; preview `wa.me` |
-| SET-03 | Lokasi asal pengiriman | M | Kode pos + kota + `origin_city_id`; wajib sebelum toko aktif |
+| SET-03 | Lokasi asal pengiriman | M | Kode pos + kota/provinsi wajib sebelum toko aktif; `origin_city_id` RajaOngkir boleh diisi saat modul ongkir |
 | SET-04 | Ambang stok rendah | S | Default 5 |
 | SET-05 | Ubah password | M | Wajib password lama |
 
@@ -483,13 +484,13 @@ Semua API seller/superadmin wajib memeriksa role dan `store_id` di server. Error
 | --- | --- | --- |
 | S1 | Fondasi & tooling | Selesai |
 | S2 | Baseline marketplace + data layer | Selesai |
-| S3 | Auth seller/superadmin + registrasi + approval | Belum |
-| S4 | CRUD produk + upload | Belum |
-| S5 | Storefront marketplace + cart multi-toko | Belum |
-| S6 | Checkout split + ongkir per toko + WhatsApp | Belum |
-| S7 | Pengaturan toko + manajemen toko superadmin | Belum |
-| S8 | Dashboard seller/superadmin + insight + realtime | Belum |
-| S9 | Hardening, E2E, deploy | Belum |
+| S3 | Auth seller/superadmin + registrasi + approval | Selesai |
+| S4 | CRUD produk + upload | Selesai |
+| S5 | Storefront marketplace + cart multi-toko | Selesai |
+| S6 | Checkout split + ongkir per toko + WhatsApp | Selesai |
+| S7 | Pengaturan toko + manajemen toko superadmin | Selesai |
+| S8 | Dashboard seller/superadmin + insight + realtime | Selesai |
+| S9 | Hardening, E2E, deploy | Kode selesai; deploy Vercel tertunda |
 
 ---
 
@@ -540,4 +541,4 @@ Semua API seller/superadmin wajib memeriksa role dan `store_id` di server. Error
 
 1. Paket RajaOngkir yang dipakai (`starter`/`basic`/`pro`) — memengaruhi apakah origin memakai `city_id` atau `subdistrict_id`.
 2. Apakah superadmin boleh mengubah produk penjual, atau hanya read-only + suspend.
-3. Kebijakan stok: saat ini direncanakan potong saat order dibuat dan kembalikan saat `cancelled`.
+3. ~~Kebijakan stok: saat ini direncanakan potong saat order dibuat dan kembalikan saat `cancelled`.~~ **Diputuskan:** stok dipotong atomik di `create_checkout` dan dikembalikan sekali saat `cancelled` lewat `set_order_status`; order batal tidak dapat diaktifkan kembali.

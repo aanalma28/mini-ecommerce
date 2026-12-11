@@ -85,6 +85,34 @@ export type Database = {
         };
         Relationships: [];
       };
+      auth_attempts: {
+        Row: {
+          action: string;
+          created_at: string;
+          id: number;
+          identifier_hash: string;
+          ip: unknown;
+          success: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          created_at?: string;
+          id?: never;
+          identifier_hash: string;
+          ip?: unknown;
+          success?: boolean;
+        };
+        Update: {
+          action?: string;
+          created_at?: string;
+          id?: never;
+          identifier_hash?: string;
+          ip?: unknown;
+          success?: boolean;
+        };
+        Relationships: [];
+      };
       cart_events: {
         Row: {
           created_at: string;
@@ -516,6 +544,28 @@ export type Database = {
           },
         ];
       };
+      rate_limit_buckets: {
+        Row: {
+          count: number;
+          key: string;
+          reset_at: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          count?: number;
+          key: string;
+          reset_at: string;
+          updated_at?: string;
+        };
+        Update: {
+          count?: number;
+          key?: string;
+          reset_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       stores: {
         Row: {
           approved_at: string | null;
@@ -728,6 +778,11 @@ export type Database = {
       };
     };
     Functions: {
+      consume_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number };
+        Returns: Array<{ allowed: boolean; remaining: number; reset_at: string }>;
+      };
+      create_checkout: { Args: { p_payload: Json }; Returns: Json };
       current_admin_id: { Args: Record<PropertyKey, never>; Returns: string };
       current_store_id: { Args: Record<PropertyKey, never>; Returns: string };
       generate_order_number: { Args: Record<PropertyKey, never>; Returns: string };
@@ -748,6 +803,14 @@ export type Database = {
           p_whatsapp_number: string;
         };
         Returns: string;
+      };
+      set_order_status: {
+        Args: {
+          p_order_id: string;
+          p_status: Database["public"]["Enums"]["order_status"];
+          p_store_id: string;
+        };
+        Returns: undefined;
       };
       set_store_status: {
         Args: {

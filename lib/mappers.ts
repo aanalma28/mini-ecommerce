@@ -1,9 +1,12 @@
 import type {
   CartInsightDto,
   OrderSummaryDto,
+  ProductAdminDto,
   ProductDetailDto,
+  ProductImageAdminDto,
   ProductImageDto,
   ProductListItemDto,
+  StoreAdminDto,
   StoreDto,
 } from "@/types/dto";
 import type {
@@ -38,6 +41,15 @@ export function toStoreDto(store: Store): StoreDto {
     originProvince: store.origin_province,
     originPostalCode: store.origin_postal_code,
     status: store.status,
+  };
+}
+
+export function toStoreAdminDto(store: Store): StoreAdminDto {
+  return {
+    ...toStoreDto(store),
+    ownerId: store.owner_id,
+    createdAt: store.created_at,
+    rejectionReason: store.rejection_reason,
   };
 }
 
@@ -84,6 +96,36 @@ export function toProductDetailDto(product: PublicProduct | ProductWithImages): 
     isFeatured: product.is_featured,
     categoryId: product.category_id,
     images,
+  };
+}
+
+export function toProductImageAdminDto(image: ProductImage): ProductImageAdminDto {
+  return {
+    id: image.id,
+    url: image.url,
+    storagePath: image.storage_path,
+    altText: image.alt_text,
+    isPrimary: image.is_primary,
+    sortOrder: image.sort_order,
+  };
+}
+
+export function toProductAdminDto(product: ProductWithImages): ProductAdminDto {
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    categoryId: product.category_id,
+    description: product.description,
+    price: product.price,
+    compareAtPrice: product.compare_at_price,
+    stock: product.stock,
+    weightGrams: product.weight_grams,
+    status: product.status,
+    isFeatured: product.is_featured,
+    images: sortImages(product.product_images ?? []).map(toProductImageAdminDto),
+    createdAt: product.created_at,
+    updatedAt: product.updated_at,
   };
 }
 

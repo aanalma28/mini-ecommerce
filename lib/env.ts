@@ -41,6 +41,7 @@ export const serverEnvSchema = z.object({
   ADMIN_JWT_SECRET: optionalString,
   RAJAONGKIR_SHIPPING_COST_API_KEY: optionalString,
   RAJAONGKIR_BASE_URL: optionalHttpUrl,
+  RAJAONGKIR_COURIERS: optionalString,
   CRON_SECRET: optionalString,
 });
 

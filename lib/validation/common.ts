@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export { slugify } from "@/lib/slug";
+
 /**
  * Normalisasi nomor Indonesia ke format 62xxxxxxxx.
  * Menerima 08xx, +62xxx, 62xxx, spasi, tanda hubung, dan tanda kurung.
@@ -64,18 +66,6 @@ export const postalCodeSchema = z
   .string()
   .trim()
   .regex(/^\d{5}$/, "Kode pos harus 5 digit");
-
-export function slugify(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .replace(/-+$/g, "");
-}
 
 export const slugSchema = z
   .string()

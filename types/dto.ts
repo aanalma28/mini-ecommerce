@@ -14,6 +14,12 @@ export type StoreDto = {
   status: StoreStatus;
 };
 
+export type StoreAdminDto = StoreDto & {
+  ownerId: string;
+  createdAt: string;
+  rejectionReason: string | null;
+};
+
 export type ProductStoreDto = {
   id: string;
   name: string;
@@ -24,6 +30,29 @@ export type ProductImageDto = {
   url: string;
   altText: string | null;
   isPrimary: boolean;
+};
+
+export type ProductImageAdminDto = ProductImageDto & {
+  id: string;
+  storagePath: string | null;
+  sortOrder: number;
+};
+
+export type ProductAdminDto = {
+  id: string;
+  name: string;
+  slug: string;
+  categoryId: string | null;
+  description: string | null;
+  price: number;
+  compareAtPrice: number | null;
+  stock: number;
+  weightGrams: number;
+  status: ProductStatus;
+  isFeatured: boolean;
+  images: ProductImageAdminDto[];
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ProductListItemDto = {

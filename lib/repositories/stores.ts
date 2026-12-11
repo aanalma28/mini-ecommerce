@@ -195,3 +195,38 @@ export async function updateStoreSettings(
 
   return data;
 }
+
+export async function setStoreRejectionReason(
+  storeId: string,
+  reason: string | null,
+): Promise<Store> {
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from("stores")
+    .update({ rejection_reason: reason })
+    .eq("id", storeId)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw mapSupabaseError(error, "Gagal menyimpan alasan penolakan.");
+  }
+
+  return data;
+}
+
+export async function updateStoreLogo(storeId: string, logoUrl: string | null): Promise<Store> {
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from("stores")
+    .update({ logo_url: logoUrl })
+    .eq("id", storeId)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw mapSupabaseError(error, "Gagal menyimpan logo toko.");
+  }
+
+  return data;
+}

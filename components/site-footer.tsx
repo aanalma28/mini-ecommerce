@@ -16,11 +16,11 @@ export function SiteFooter() {
         </div>
 
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2 text-sm md:justify-end">
-          <Link className="text-muted-foreground hover:text-foreground" href="/#katalog">
+          <Link className="text-muted-foreground hover:text-foreground" href="/produk">
             Katalog
           </Link>
-          <Link className="text-muted-foreground hover:text-foreground" href="/#cara-kerja">
-            Cara kerja
+          <Link className="text-muted-foreground hover:text-foreground" href="/#toko">
+            Toko
           </Link>
           <Link className="text-muted-foreground hover:text-foreground" href="/cart">
             Keranjang
