@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseKomerceDestinations, parseRajaOngkirCosts } from "@/lib/shipping/rajaongkir";
+import { formatEtd, parseKomerceDestinations, parseRajaOngkirCosts } from "@/lib/shipping/rajaongkir";
 import { checkoutSchema } from "@/lib/validation/checkout";
 import { buildOrderWhatsAppUrl } from "@/lib/whatsapp";
 import type { OrderWithStore } from "@/types/domain";
@@ -94,6 +94,42 @@ describe("parseRajaOngkir (Komerce)", () => {
 
     expect(rates).toHaveLength(2);
     expect(rates[0]).toMatchObject({ courier: "jne", service: "REG", cost: 18000 });
+  });
+
+  it("membuang layanan motor, barang khusus, dokumen, SPS, dan kargo untuk paket ringan", () => {
+    const row = (code: string, service: string, description: string, cost: number) => ({
+      code,
+      service,
+      description,
+      cost,
+      etd: "3 day",
+    });
+    const payload = {
+      data: [
+        row("jnt", "EZ", "Reguler", 14000),
+        row("tiki", "T15", "Motor Di Bawah 150cc/1500watt", 700000),
+        row("jne", "JTR>130", "JNE Trucking", 1200000),
+        row("jne", "JTR", "JNE Trucking", 65000),
+        row("jne", "SPS", "Super Speed", 440000),
+        row("pos", "PAKETPOS DANGEROUS GOODS", "Pdg", 47000),
+        row("anteraja", "DOK", "Anteraja Document", 15680),
+        row("sicepat", "GOKIL", "Kargo", 31350),
+      ],
+    };
+
+    const light = parseRajaOngkirCosts(payload, 1300);
+    expect(light.map((rate) => `${rate.courier}:${rate.service}`)).toEqual(["jnt:EZ"]);
+    expect(light[0]).toMatchObject({ courierName: "J&T Express", etd: "3 hari" });
+
+    const heavy = parseRajaOngkirCosts(payload, 15000);
+    expect(heavy.map((rate) => rate.service)).toEqual(["EZ", "GOKIL", "JTR"]);
+  });
+
+  it("merapikan estimasi waktu kirim", () => {
+    expect(formatEtd("2-3 day")).toBe("2-3 hari");
+    expect(formatEtd("1 day")).toBe("1 hari");
+    expect(formatEtd("-")).toBe("");
+    expect(formatEtd("0 day")).toBe("Hari ini");
   });
 });
 

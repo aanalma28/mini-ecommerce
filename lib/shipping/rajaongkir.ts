@@ -1,5 +1,7 @@
 import "server-only";
 
+import { etdMinDays } from "./etd";
+
 /**
  * Integrasi ongkir RajaOngkir versi Komerce (https://rajaongkir.komerce.id/api/v1).
  *
@@ -10,6 +12,8 @@ import "server-only";
 
 export type ShippingRate = {
   courier: string;
+  /** Nama kurir untuk ditampilkan, mis. "J&T Express". */
+  courierName: string;
   service: string;
   description: string;
   cost: number;
@@ -35,6 +39,51 @@ const DEFAULT_BASE_URL = "https://rajaongkir.komerce.id/api/v1";
 const DESTINATION_TTL_MS = 24 * 60 * 60 * 1000;
 const RATE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8_000;
+
+/** Kurir yang diterima endpoint Komerce. Kode lain membuat seluruh request ditolak (422). */
+const SUPPORTED_COURIERS = new Set([
+  "jne",
+  "jnt",
+  "sicepat",
+  "anteraja",
+  "ide",
+  "pos",
+  "tiki",
+  "wahana",
+  "lion",
+  "sap",
+  "spx",
+  "ninja",
+  "ncs",
+  "rex",
+  "rpx",
+  "sentral",
+  "star",
+]);
+const DEFAULT_COURIERS = "jne,jnt,sicepat,anteraja,ide,pos,tiki,wahana,lion,sap,spx,ninja";
+
+/** Layanan truk/kargo baru masuk akal di atas berat ini. */
+export const CARGO_MIN_WEIGHT_GRAMS = 10_000;
+
+const COURIER_NAMES: Record<string, string> = {
+  jne: "JNE",
+  jnt: "J&T Express",
+  sicepat: "SiCepat",
+  anteraja: "AnterAja",
+  ide: "ID Express",
+  pos: "POS Indonesia",
+  tiki: "TIKI",
+  wahana: "Wahana",
+  lion: "Lion Parcel",
+  sap: "SAP Express",
+  spx: "Shopee Express",
+  ninja: "Ninja Xpress",
+  ncs: "NCS",
+  rex: "REX",
+  rpx: "RPX",
+  sentral: "Sentral Cargo",
+  star: "Star Cargo",
+};
 
 const destinationCache = new Map<string, { at: number; items: KomerceDestination[] }>();
 const destinationPromises = new Map<string, Promise<KomerceDestination[]>>();
@@ -105,20 +154,75 @@ export function parseKomerceDestinations(payload: unknown): KomerceDestination[]
       village: toTitleCase(String(row.subdistrict_name ?? "")),
       district: toTitleCase(String(row.district_name ?? "")),
       city: toTitleCase(String(row.city_name ?? "")),
-      province: toTitleCase(String(row.province_name ?? "")),
+      // "DKI JAKARTA" → "DKI Jakarta", "DI YOGYAKARTA" → "DI Yogyakarta"
+      province: toTitleCase(String(row.province_name ?? "")).replace(/^(Dki|Di)\b/, (abbr) =>
+        abbr.toUpperCase(),
+      ),
       postalCode: String(row.zip_code ?? ""),
     }))
     .filter((row) => /^\d{5}$/.test(row.postalCode));
 }
 
-export function parseRajaOngkirCosts(payload: unknown): ShippingRate[] {
+/**
+ * Saring layanan yang tidak cocok untuk paket belanja biasa: kirim motor,
+ * barang berbahaya/berharga, dokumen, kurir khusus (JNE SPS), dan truk/kargo
+ * untuk paket ringan. Tanpa saringan ini pembeli melihat opsi ratusan ribu
+ * sampai jutaan rupiah untuk hoodie atau sepatu.
+ */
+export function isRelevantService(
+  rate: Pick<ShippingRate, "courier" | "service" | "description">,
+  weightGrams: number,
+): boolean {
+  const service = rate.service.trim().toUpperCase();
+  const text = `${rate.service} ${rate.description}`.toLowerCase();
+
+  if (/motor|\d{2,4}\s*cc\b/.test(text) || /^T\d{2}$/.test(service) || /^JTR\s*[<>]/.test(service)) {
+    return false;
+  }
+
+  if (/dangerous|valuable/.test(text) || /\b(dok|dokumen|document)\b/.test(text)) {
+    return false;
+  }
+
+  if (rate.courier === "jne" && service === "SPS") {
+    return false;
+  }
+
+  if (
+    weightGrams < CARGO_MIN_WEIGHT_GRAMS &&
+    (/truck|trucking|kargo|cargo/.test(text) || /^(JTR|TRC|GOKIL)$/.test(service))
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+/** "3 day" → "3 hari", "2-3 day" → "2-3 hari", "-" → "". */
+export function formatEtd(raw: unknown): string {
+  const value = String(raw ?? "").trim();
+
+  if (!value || value === "-") {
+    return "";
+  }
+
+  const days = value.replace(/\s*(days?|hari)\s*$/i, "").replace(/\s+/g, "");
+
+  if (days === "0") {
+    return "Hari ini";
+  }
+
+  return /^\d+(-\d+)?$/.test(days) ? `${days} hari` : value;
+}
+
+export function parseRajaOngkirCosts(payload: unknown, weightGrams = 0): ShippingRate[] {
   const data = dataOf(payload);
 
   if (!Array.isArray(data)) {
     return [];
   }
 
-  const rates: ShippingRate[] = [];
+  const rates = new Map<string, ShippingRate>();
 
   for (const raw of data) {
     if (typeof raw !== "object" || raw === null) {
@@ -128,21 +232,36 @@ export function parseRajaOngkirCosts(payload: unknown): ShippingRate[] {
     const row = raw as Record<string, unknown>;
     const cost = Number(row.cost);
     const service = String(row.service ?? "").trim();
+    const courier = String(row.code ?? "").toLowerCase();
 
-    if (!service || !Number.isFinite(cost) || cost < 0) {
+    if (!service || !Number.isFinite(cost) || cost <= 0) {
       continue;
     }
 
-    rates.push({
-      courier: String(row.code ?? "").toLowerCase(),
+    const rate: ShippingRate = {
+      courier,
+      courierName: COURIER_NAMES[courier] ?? String(row.name ?? courier.toUpperCase()),
       service,
       description: String(row.description ?? ""),
       cost,
-      etd: String(row.etd ?? ""),
-    });
+      etd: formatEtd(row.etd),
+    };
+
+    if (!isRelevantService(rate, weightGrams)) {
+      continue;
+    }
+
+    const key = `${courier}|${service}`;
+    const existing = rates.get(key);
+
+    if (!existing || rate.cost < existing.cost) {
+      rates.set(key, rate);
+    }
   }
 
-  return rates.sort((a, b) => a.cost - b.cost);
+  return [...rates.values()].sort(
+    (a, b) => a.cost - b.cost || etdMinDays(a.etd) - etdMinDays(b.etd),
+  );
 }
 
 async function fetchJson(url: string, init: RequestInit, key: string): Promise<unknown> {
@@ -249,10 +368,13 @@ export async function resolveDestinationId(input: {
 }
 
 function couriers(): string[] {
-  return (process.env.RAJAONGKIR_COURIERS ?? "jne,tiki,pos")
+  const configured = (process.env.RAJAONGKIR_COURIERS?.trim() || DEFAULT_COURIERS)
     .split(/[,:]/)
     .map((courier) => courier.trim().toLowerCase())
-    .filter((courier) => /^[a-z0-9]+$/.test(courier));
+    .filter((courier) => SUPPORTED_COURIERS.has(courier));
+
+  const unique = [...new Set(configured)];
+  return unique.length > 0 ? unique : DEFAULT_COURIERS.split(",");
 }
 
 export async function getShippingRates(input: {
@@ -324,7 +446,7 @@ export async function getShippingRates(input: {
       },
       cfg.key,
     );
-    rates = parseRajaOngkirCosts(payload);
+    rates = parseRajaOngkirCosts(payload, weight);
   } catch (error) {
     console.error("Gagal mengambil ongkir RajaOngkir:", error);
     // Jangan cache kegagalan jaringan agar percobaan berikutnya bisa berhasil.

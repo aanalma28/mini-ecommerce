@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { ShippingOptions } from "@/components/checkout/shipping-options";
 import { useCart } from "@/lib/cart/context";
 import { ensureSessionId } from "@/lib/cart/storage";
 import { formatIDR } from "@/lib/format";
@@ -619,43 +620,23 @@ export function CheckoutView() {
                           Mengecek ongkir…
                         </p>
                       ) : rateState.rates.length > 0 ? (
-                        <div className="space-y-1">
-                          <Label htmlFor={`shipping-${group.storeId}`}>Pilih layanan</Label>
-                          <select
-                            id={`shipping-${group.storeId}`}
-                            value={selected ? `${selected.courier}|${selected.service}` : ""}
-                            onChange={(event) => {
-                              const [courier, service] = event.target.value.split("|");
-                              const rate = rateState.rates.find(
-                                (item) => item.courier === courier && item.service === service,
-                              );
-
-                              if (rate) {
-                                setSelectedShipping((current) => ({
-                                  ...current,
-                                  [group.storeId]: {
-                                    courier: rate.courier,
-                                    service: rate.service,
-                                    etd: rate.etd,
-                                    cost: rate.cost,
-                                    pending: false,
-                                  },
-                                }));
-                              }
-                            }}
-                            className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                          >
-                            {rateState.rates.map((rate) => (
-                              <option
-                                key={`${rate.courier}-${rate.service}`}
-                                value={`${rate.courier}|${rate.service}`}
-                              >
-                                {rate.courier.toUpperCase()} {rate.service} — {formatIDR(rate.cost)}
-                                {rate.etd ? ` (${rate.etd})` : ""}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        <ShippingOptions
+                          storeId={group.storeId}
+                          rates={rateState.rates}
+                          selectedKey={selected ? `${selected.courier}|${selected.service}` : null}
+                          onSelect={(rate) =>
+                            setSelectedShipping((current) => ({
+                              ...current,
+                              [group.storeId]: {
+                                courier: rate.courier,
+                                service: rate.service,
+                                etd: rate.etd,
+                                cost: rate.cost,
+                                pending: false,
+                              },
+                            }))
+                          }
+                        />
                       ) : (
                         <div className="text-sm">
                           <p className="font-medium">Ongkir dikonfirmasi penjual</p>

@@ -70,6 +70,7 @@ export type ShippingRateRequest = z.infer<typeof shippingRateRequestSchema>;
 
 export type ShippingRateOption = {
   courier: string;
+  courierName: string;
   service: string;
   description: string;
   cost: number;

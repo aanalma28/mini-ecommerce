@@ -123,7 +123,7 @@ describeCheckout("checkout split per toko", () => {
     await expect
       .poll(
         async () => {
-          const selects = await page.locator('select[id^="shipping-"]').count();
+          const selects = await page.locator('fieldset[id^="shipping-"]').count();
           const pending = await page.getByText("Ongkir dikonfirmasi penjual").count();
           return selects + pending;
         },
