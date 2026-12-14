@@ -37,12 +37,11 @@ export async function POST(request: NextRequest) {
     }, 0);
 
     const result = await getShippingRates({
-      originCityId: store.origin_city_id,
-      originCity: store.origin_city,
-      originProvince: store.origin_province,
-      destinationCityId: input.destinationCityId,
-      destinationCity: input.destinationCity,
-      destinationProvince: input.destinationProvince,
+      originPostalCode: store.origin_postal_code,
+      originId: store.origin_city_id,
+      destinationPostalCode: input.destinationPostalCode,
+      destinationVillage: input.destinationVillage,
+      destinationDistrict: input.destinationDistrict,
       weightGrams,
     });
 

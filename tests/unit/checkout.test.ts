@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRajaOngkirCities, parseRajaOngkirCosts } from "@/lib/shipping/rajaongkir";
+import { parseKomerceDestinations, parseRajaOngkirCosts } from "@/lib/shipping/rajaongkir";
 import { checkoutSchema } from "@/lib/validation/checkout";
 import { buildOrderWhatsAppUrl } from "@/lib/whatsapp";
 import type { OrderWithStore } from "@/types/domain";
@@ -56,45 +56,44 @@ describe("checkoutSchema", () => {
   });
 });
 
-describe("parseRajaOngkir", () => {
-  it("mengurai daftar kota", () => {
-    const cities = parseRajaOngkirCities({
-      rajaongkir: {
-        results: [
-          {
-            city_id: "1571",
-            city_name: "Jakarta Pusat",
-            province: "DKI Jakarta",
-            type: "Kota",
-          },
-        ],
-      },
+describe("parseRajaOngkir (Komerce)", () => {
+  it("mengurai destinasi kode pos dan merapikan huruf", () => {
+    const destinations = parseKomerceDestinations({
+      meta: { code: 200 },
+      data: [
+        {
+          id: 4949,
+          label: "BRAGA, SUMUR BANDUNG, BANDUNG, JAWA BARAT, 40111",
+          province_name: "JAWA BARAT",
+          city_name: "BANDUNG",
+          district_name: "SUMUR BANDUNG",
+          subdistrict_name: "BRAGA",
+          zip_code: "40111",
+        },
+      ],
     });
 
-    expect(cities[0]?.city_id).toBe("1571");
+    expect(destinations[0]).toEqual({
+      id: "4949",
+      village: "Braga",
+      district: "Sumur Bandung",
+      city: "Bandung",
+      province: "Jawa Barat",
+      postalCode: "40111",
+    });
   });
 
   it("mengurai biaya kirim dan mengurutkan termurah", () => {
     const rates = parseRajaOngkirCosts({
-      rajaongkir: {
-        results: [
-          {
-            code: "jne",
-            costs: [
-              {
-                service: "YES",
-                description: "Yakin Esok Sampai",
-                cost: [{ value: 30000, etd: "1-1" }],
-              },
-              { service: "REG", description: "Reguler", cost: [{ value: 18000, etd: "2-3" }] },
-            ],
-          },
-        ],
-      },
+      meta: { code: 200 },
+      data: [
+        { code: "jne", service: "YES", description: "Yakin Esok Sampai", cost: 30000, etd: "1 day" },
+        { code: "jne", service: "REG", description: "Reguler", cost: 18000, etd: "2 day" },
+      ],
     });
 
     expect(rates).toHaveLength(2);
-    expect(rates[0]).toMatchObject({ service: "REG", cost: 18000 });
+    expect(rates[0]).toMatchObject({ courier: "jne", service: "REG", cost: 18000 });
   });
 });
 

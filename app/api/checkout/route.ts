@@ -137,12 +137,11 @@ export async function POST(request: NextRequest) {
 
       if (requested && !requested.pending) {
         const rates = await getShippingRates({
-          originCityId: store.origin_city_id,
-          originCity: store.origin_city,
-          originProvince: store.origin_province,
-          destinationCityId: input.address.destinationCityId,
-          destinationCity: input.address.city,
-          destinationProvince: input.address.province,
+          originPostalCode: store.origin_postal_code,
+          originId: store.origin_city_id,
+          destinationPostalCode: input.address.postalCode,
+          destinationVillage: input.address.village,
+          destinationDistrict: input.address.district,
           weightGrams,
         });
 

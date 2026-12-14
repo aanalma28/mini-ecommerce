@@ -1,5 +1,13 @@
 import "server-only";
 
+/**
+ * Integrasi ongkir RajaOngkir versi Komerce (https://rajaongkir.komerce.id/api/v1).
+ *
+ * API lama `api.rajaongkir.com` (starter/basic/pro) sudah dimatikan, jadi
+ * lokasi asal/tujuan kini di-resolve lewat kode pos ke ID destinasi Komerce,
+ * lalu ongkir dihitung lewat `/calculate/domestic-cost`.
+ */
+
 export type ShippingRate = {
   courier: string;
   service: string;
@@ -14,102 +22,127 @@ export type ShippingRatesResult = {
   message?: string;
 };
 
-type RajaOngkirCity = {
-  city_id: string;
-  city_name: string;
+export type KomerceDestination = {
+  id: string;
+  village: string;
+  district: string;
+  city: string;
   province: string;
-  type: string;
-  postal_code?: string;
+  postalCode: string;
 };
 
-const CITY_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_BASE_URL = "https://rajaongkir.komerce.id/api/v1";
+const DESTINATION_TTL_MS = 24 * 60 * 60 * 1000;
 const RATE_TTL_MS = 10 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 6_000;
+const REQUEST_TIMEOUT_MS = 8_000;
 
-let cityCache: { at: number; cities: RajaOngkirCity[] } | null = null;
-let cityPromise: Promise<RajaOngkirCity[]> | null = null;
+const destinationCache = new Map<string, { at: number; items: KomerceDestination[] }>();
+const destinationPromises = new Map<string, Promise<KomerceDestination[]>>();
 const rateCache = new Map<string, { at: number; result: ShippingRatesResult }>();
+let warnedLegacyUrl = false;
 
 function config(): { key: string; baseUrl: string } | null {
   const key = process.env.RAJAONGKIR_SHIPPING_COST_API_KEY;
-  const baseUrl =
-    process.env.RAJAONGKIR_BASE_URL?.replace(/\/+$/, "") ?? "https://api.rajaongkir.com/starter";
 
-  return key ? { key, baseUrl } : null;
+  if (!key) {
+    return null;
+  }
+
+  let baseUrl = process.env.RAJAONGKIR_BASE_URL?.trim().replace(/\/+$/, "") || DEFAULT_BASE_URL;
+
+  // Endpoint lama sudah tidak aktif; pakai endpoint Komerce agar tidak gagal diam-diam.
+  if (/api\.rajaongkir\.com/i.test(baseUrl)) {
+    if (!warnedLegacyUrl) {
+      console.warn(
+        `RAJAONGKIR_BASE_URL (${baseUrl}) adalah endpoint lama yang sudah dimatikan. Memakai ${DEFAULT_BASE_URL}.`,
+      );
+      warnedLegacyUrl = true;
+    }
+    baseUrl = DEFAULT_BASE_URL;
+  }
+
+  return { key, baseUrl };
 }
 
-export function normalizeCityName(value: string): string {
+export function isShippingConfigured(): boolean {
+  return config() !== null;
+}
+
+export function normalizeRegionName(value: string): string {
   return value
     .toLowerCase()
-    .replace(/\b(kota|kabupaten|kab\.?|administrasi|adm\.?)\b/g, " ")
+    .replace(/\b(kota|kabupaten|kab\.?|administrasi|adm\.?|kelurahan|desa|kecamatan)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
-export function parseRajaOngkirCities(payload: unknown): RajaOngkirCity[] {
-  const results = (payload as { rajaongkir?: { results?: unknown } } | null)?.rajaongkir?.results;
+/** "SUMUR BANDUNG" → "Sumur Bandung" */
+export function toTitleCase(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/(^|[\s\-(/.])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase())
+    .replace(/\(([^)]+)\)/g, (_, abbr: string) => `(${abbr.toUpperCase()})`);
+}
 
-  if (!Array.isArray(results)) {
+function dataOf(payload: unknown): unknown {
+  return (payload as { data?: unknown } | null)?.data;
+}
+
+export function parseKomerceDestinations(payload: unknown): KomerceDestination[] {
+  const data = dataOf(payload);
+
+  if (!Array.isArray(data)) {
     return [];
   }
 
-  return results
+  return data
     .filter(
       (row): row is Record<string, unknown> =>
-        typeof row === "object" && row !== null && "city_id" in row && "city_name" in row,
+        typeof row === "object" && row !== null && "id" in row && "zip_code" in row,
     )
     .map((row) => ({
-      city_id: String(row.city_id),
-      city_name: String(row.city_name),
-      province: String(row.province ?? ""),
-      type: String(row.type ?? ""),
-      postal_code: row.postal_code ? String(row.postal_code) : undefined,
-    }));
+      id: String(row.id),
+      village: toTitleCase(String(row.subdistrict_name ?? "")),
+      district: toTitleCase(String(row.district_name ?? "")),
+      city: toTitleCase(String(row.city_name ?? "")),
+      province: toTitleCase(String(row.province_name ?? "")),
+      postalCode: String(row.zip_code ?? ""),
+    }))
+    .filter((row) => /^\d{5}$/.test(row.postalCode));
 }
 
-export function parseRajaOngkirCosts(payload: unknown, courierFallback = ""): ShippingRate[] {
-  const results = (payload as { rajaongkir?: { results?: unknown } } | null)?.rajaongkir?.results;
+export function parseRajaOngkirCosts(payload: unknown): ShippingRate[] {
+  const data = dataOf(payload);
 
-  if (!Array.isArray(results)) {
+  if (!Array.isArray(data)) {
     return [];
   }
 
   const rates: ShippingRate[] = [];
 
-  for (const rawResult of results) {
-    if (typeof rawResult !== "object" || rawResult === null) {
+  for (const raw of data) {
+    if (typeof raw !== "object" || raw === null) {
       continue;
     }
 
-    const result = rawResult as Record<string, unknown>;
-    const costs = Array.isArray(result.costs) ? result.costs : [];
-    const courier = String(result.code ?? courierFallback).toLowerCase();
+    const row = raw as Record<string, unknown>;
+    const cost = Number(row.cost);
+    const service = String(row.service ?? "").trim();
 
-    for (const rawCost of costs) {
-      if (typeof rawCost !== "object" || rawCost === null) {
-        continue;
-      }
-
-      const cost = rawCost as Record<string, unknown>;
-      const values = Array.isArray(cost.cost) ? cost.cost : [];
-      const first = values[0] as Record<string, unknown> | undefined;
-      const value = Number(first?.value);
-
-      if (!Number.isFinite(value) || value < 0) {
-        continue;
-      }
-
-      rates.push({
-        courier,
-        service: String(cost.service ?? ""),
-        description: String(cost.description ?? ""),
-        cost: value,
-        etd: String(first?.etd ?? ""),
-      });
+    if (!service || !Number.isFinite(cost) || cost < 0) {
+      continue;
     }
+
+    rates.push({
+      courier: String(row.code ?? "").toLowerCase(),
+      service,
+      description: String(row.description ?? ""),
+      cost,
+      etd: String(row.etd ?? ""),
+    });
   }
 
-  return rates.filter((rate) => rate.service.length > 0).sort((a, b) => a.cost - b.cost);
+  return rates.sort((a, b) => a.cost - b.cost);
 }
 
 async function fetchJson(url: string, init: RequestInit, key: string): Promise<unknown> {
@@ -119,95 +152,116 @@ async function fetchJson(url: string, init: RequestInit, key: string): Promise<u
   const response = await fetch(url, {
     ...init,
     headers,
+    cache: "no-store",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    throw new Error(`RajaOngkir HTTP ${response.status}`);
+    const body = await response.text().catch(() => "");
+    throw new Error(`RajaOngkir HTTP ${response.status} ${body.slice(0, 200)}`);
   }
 
   return response.json();
 }
 
-async function getCities(): Promise<RajaOngkirCity[]> {
-  if (cityCache && Date.now() - cityCache.at < CITY_TTL_MS) {
-    return cityCache.cities;
+/** Cari destinasi Komerce (kode pos / nama wilayah). Hasil di-cache 24 jam. */
+export async function searchDestinations(query: string): Promise<KomerceDestination[]> {
+  const term = query.trim().toLowerCase();
+  const cfg = config();
+
+  if (!cfg || term.length < 3) {
+    return [];
   }
 
-  if (cityPromise) {
-    return cityPromise;
+  const cached = destinationCache.get(term);
+
+  if (cached && Date.now() - cached.at < DESTINATION_TTL_MS) {
+    return cached.items;
   }
 
-  cityPromise = (async () => {
-    const cfg = config();
+  const inflight = destinationPromises.get(term);
 
-    if (!cfg) {
-      return [];
-    }
+  if (inflight) {
+    return inflight;
+  }
 
+  const promise = (async () => {
     try {
-      const payload = await fetchJson(`${cfg.baseUrl}/city`, { method: "GET" }, cfg.key);
-      const cities = parseRajaOngkirCities(payload);
+      const url = new URL(`${cfg.baseUrl}/destination/domestic-destination`);
+      url.searchParams.set("search", term);
+      url.searchParams.set("limit", "20");
+      url.searchParams.set("offset", "0");
 
-      if (cities.length > 0) {
-        cityCache = { at: Date.now(), cities };
-      }
+      const items = parseKomerceDestinations(
+        await fetchJson(url.toString(), { method: "GET" }, cfg.key),
+      );
+      destinationCache.set(term, { at: Date.now(), items });
 
-      return cities;
+      return items;
     } catch (error) {
-      console.error("Gagal mengambil daftar kota RajaOngkir:", error);
+      console.error("Gagal mencari destinasi RajaOngkir:", error);
       return [];
     }
   })();
 
+  destinationPromises.set(term, promise);
+
   try {
-    return await cityPromise;
+    return await promise;
   } finally {
-    cityPromise = null;
+    destinationPromises.delete(term);
   }
 }
 
-export async function resolveCityId(input: {
-  cityId?: string | null;
-  cityName?: string | null;
-  province?: string | null;
+/** Ubah kode pos (+ nama kelurahan/kecamatan bila ada) menjadi ID destinasi Komerce. */
+export async function resolveDestinationId(input: {
+  postalCode?: string | null;
+  village?: string | null;
+  district?: string | null;
+  fallbackId?: string | null;
 }): Promise<string | null> {
-  if (input.cityId) {
-    return input.cityId;
+  const postalCode = input.postalCode?.trim();
+
+  if (postalCode && /^\d{5}$/.test(postalCode)) {
+    const candidates = (await searchDestinations(postalCode)).filter(
+      (item) => item.postalCode === postalCode,
+    );
+
+    if (candidates.length > 0) {
+      const village = input.village ? normalizeRegionName(input.village) : "";
+      const district = input.district ? normalizeRegionName(input.district) : "";
+
+      const match =
+        (village &&
+          candidates.find(
+            (item) =>
+              normalizeRegionName(item.village) === village &&
+              (!district || normalizeRegionName(item.district) === district),
+          )) ||
+        (district && candidates.find((item) => normalizeRegionName(item.district) === district)) ||
+        candidates[0];
+
+      return match.id;
+    }
   }
 
-  if (!input.cityName) {
-    return null;
-  }
-
-  const cities = await getCities();
-  const target = normalizeCityName(input.cityName);
-  const province = input.province ? normalizeCityName(input.province) : "";
-
-  const matches = cities.filter((city) => {
-    const cityName = normalizeCityName(city.city_name);
-    const provinceName = normalizeCityName(city.province);
-
-    return cityName === target && (!province || provinceName === province);
-  });
-
-  return matches[0]?.city_id ?? null;
+  return input.fallbackId && /^\d+$/.test(input.fallbackId) ? input.fallbackId : null;
 }
 
 function couriers(): string[] {
   return (process.env.RAJAONGKIR_COURIERS ?? "jne,tiki,pos")
-    .split(",")
+    .split(/[,:]/)
     .map((courier) => courier.trim().toLowerCase())
     .filter((courier) => /^[a-z0-9]+$/.test(courier));
 }
 
 export async function getShippingRates(input: {
-  originCityId?: string | null;
-  originCity?: string | null;
-  originProvince?: string | null;
-  destinationCityId?: string | null;
-  destinationCity?: string | null;
-  destinationProvince?: string | null;
+  originPostalCode?: string | null;
+  originDistrict?: string | null;
+  originId?: string | null;
+  destinationPostalCode?: string | null;
+  destinationVillage?: string | null;
+  destinationDistrict?: string | null;
   weightGrams: number;
 }): Promise<ShippingRatesResult> {
   const cfg = config();
@@ -220,64 +274,65 @@ export async function getShippingRates(input: {
     };
   }
 
-  const [originCityId, destinationCityId] = await Promise.all([
-    resolveCityId({
-      cityId: input.originCityId,
-      cityName: input.originCity,
-      province: input.originProvince,
+  const [originId, destinationId] = await Promise.all([
+    resolveDestinationId({
+      postalCode: input.originPostalCode,
+      district: input.originDistrict,
+      fallbackId: input.originId,
     }),
-    resolveCityId({
-      cityId: input.destinationCityId,
-      cityName: input.destinationCity,
-      province: input.destinationProvince,
+    resolveDestinationId({
+      postalCode: input.destinationPostalCode,
+      village: input.destinationVillage,
+      district: input.destinationDistrict,
     }),
   ]);
 
-  if (!originCityId || !destinationCityId) {
+  if (!originId || !destinationId) {
     return {
       rates: [],
       pending: true,
-      message: "Kota asal/tujuan belum dikenali. Ongkir dikonfirmasi penjual.",
+      message: !originId
+        ? "Lokasi asal toko belum dikenali. Ongkir dikonfirmasi penjual."
+        : "Kode pos tujuan belum dikenali. Ongkir dikonfirmasi penjual.",
     };
   }
 
   const weight = Math.max(1, Math.min(100_000, Math.ceil(input.weightGrams) || 1));
-  const cacheKey = `${originCityId}:${destinationCityId}:${weight}`;
+  const courierList = couriers();
+  const cacheKey = `${originId}:${destinationId}:${weight}:${courierList.join(":")}`;
   const cached = rateCache.get(cacheKey);
 
   if (cached && Date.now() - cached.at < RATE_TTL_MS) {
     return cached.result;
   }
 
-  const rates: ShippingRate[] = [];
-  const courierResults = await Promise.all(
-    couriers().map(async (courier) => {
-      try {
-        const payload = await fetchJson(
-          `${cfg.baseUrl}/cost`,
-          {
-            method: "POST",
-            headers: { "content-type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-              origin: originCityId,
-              destination: destinationCityId,
-              weight: String(weight),
-              courier,
-            }).toString(),
-          },
-          cfg.key,
-        );
+  let rates: ShippingRate[] = [];
 
-        return parseRajaOngkirCosts(payload, courier);
-      } catch (error) {
-        console.error(`Gagal mengambil ongkir ${courier}:`, error);
-        return [];
-      }
-    }),
-  );
-
-  for (const result of courierResults) {
-    rates.push(...result);
+  try {
+    const payload = await fetchJson(
+      `${cfg.baseUrl}/calculate/domestic-cost`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          origin: originId,
+          destination: destinationId,
+          weight: String(weight),
+          courier: courierList.join(":"),
+          price: "lowest",
+        }).toString(),
+      },
+      cfg.key,
+    );
+    rates = parseRajaOngkirCosts(payload);
+  } catch (error) {
+    console.error("Gagal mengambil ongkir RajaOngkir:", error);
+    // Jangan cache kegagalan jaringan agar percobaan berikutnya bisa berhasil.
+    return {
+      rates: [],
+      pending: true,
+      message: "Ongkir belum tersedia. Dikonfirmasi penjual via WhatsApp.",
+    };
   }
 
   const result: ShippingRatesResult =

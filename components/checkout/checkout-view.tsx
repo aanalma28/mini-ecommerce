@@ -85,7 +85,8 @@ export function CheckoutView() {
   useEffect(() => {
     const term = postalQuery.trim();
 
-    if (term.length < 3) {
+    // Kode pos dicari ke RajaOngkir setelah lengkap 5 digit.
+    if (!/^\d{5}$/.test(term)) {
       return;
     }
 
@@ -132,6 +133,9 @@ export function CheckoutView() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 storeId: group.storeId,
+                destinationPostalCode: address.postalCode,
+                destinationVillage: address.village,
+                destinationDistrict: address.district,
                 destinationCityId: address.destinationCityId || undefined,
                 destinationCity: address.city,
                 destinationProvince: address.province,
@@ -216,12 +220,23 @@ export function CheckoutView() {
       });
     }
 
-    void loadRates();
+    // Debounce agar mengetik kelurahan/kecamatan manual tidak memicu banyak request.
+    const timer = window.setTimeout(() => void loadRates(), 400);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [step, address.postalCode, address.city, address.province, address.destinationCityId, groups]);
+  }, [
+    step,
+    address.postalCode,
+    address.village,
+    address.district,
+    address.city,
+    address.province,
+    address.destinationCityId,
+    groups,
+  ]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -241,8 +256,9 @@ export function CheckoutView() {
     setRates({});
     setSelectedShipping({});
     setPostalResults([]);
-    setShowPostalResults(value.trim().length >= 3);
-    setPostalLoading(value.trim().length >= 3);
+    const complete = /^\d{5}$/.test(value.trim());
+    setShowPostalResults(complete);
+    setPostalLoading(complete);
   }
 
   function selectPostal(postal: PostalCode) {
@@ -482,6 +498,7 @@ export function CheckoutView() {
                   autoComplete="postal-code"
                   maxLength={5}
                   value={postalQuery}
+                  placeholder="Contoh: 59372"
                   onChange={(event) => handlePostalChange(event.target.value)}
                   onFocus={() => {
                     if (postalResults.length > 0) setShowPostalResults(true);

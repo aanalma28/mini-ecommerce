@@ -91,3 +91,4 @@ temp/
 # Folder /docs sengaja TIDAK di-ignore karena berisi
 # dokumen PRD.md dan ERD.md yang harus ikut version control.
 # ============================================================
+/docs/riwayat-chat.json

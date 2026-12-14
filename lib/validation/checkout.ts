@@ -49,6 +49,9 @@ export type CheckoutAddress = z.infer<typeof checkoutAddressSchema>;
 
 export const shippingRateRequestSchema = z.object({
   storeId: uuidSchema,
+  destinationPostalCode: postalCodeSchema,
+  destinationVillage: z.string().trim().max(100).optional(),
+  destinationDistrict: z.string().trim().max(100).optional(),
   destinationCityId: z.string().trim().max(30).optional(),
   destinationCity: z.string().trim().max(100).optional(),
   destinationProvince: z.string().trim().max(100).optional(),
