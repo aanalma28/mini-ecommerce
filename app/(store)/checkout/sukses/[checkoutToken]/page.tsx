@@ -1,13 +1,16 @@
-import { CheckCircle2, MessageCircle, ShoppingBag } from "lucide-react";
+import { CheckCircle2, MessageCircle, ReceiptText, ShoppingBag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { RememberOrder } from "@/components/orders/remember-order";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatIDR } from "@/lib/format";
-import { listOrdersByCheckoutToken } from "@/lib/repositories/orders";
+import { buyerStatusLabel, buyerStatusTone } from "@/lib/orders/status";
+import { isCheckoutToken } from "@/lib/orders/history";
+import { listOrdersByCheckoutToken, toOrderSnapshot } from "@/lib/repositories/orders";
 import { buildOrderWhatsAppUrl } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
@@ -17,22 +20,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const statusLabel: Record<string, string> = {
-  pending: "Menunggu",
-  whatsapp_sent: "Dikirim ke WhatsApp",
-  confirmed: "Dikonfirmasi",
-  processing: "Diproses",
-  shipped: "Dikirim",
-  completed: "Selesai",
-  cancelled: "Dibatalkan",
-};
-
 export default async function CheckoutSuccessPage({
   params,
 }: {
   params: Promise<{ checkoutToken: string }>;
 }) {
   const { checkoutToken } = await params;
+
+  if (!isCheckoutToken(checkoutToken)) {
+    notFound();
+  }
+
   const orders = await listOrdersByCheckoutToken(checkoutToken);
 
   if (orders.length === 0) {
@@ -43,6 +41,11 @@ export default async function CheckoutSuccessPage({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+      <RememberOrder
+        checkoutToken={checkoutToken}
+        createdAt={first.created_at}
+        orders={orders.map(toOrderSnapshot)}
+      />
       <div className="text-center">
         <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600">
           <CheckCircle2 className="size-7" aria-hidden="true" />
@@ -89,7 +92,9 @@ export default async function CheckoutSuccessPage({
                     <CardTitle className="text-base">{order.stores?.name ?? "Toko"}</CardTitle>
                     <CardDescription>#{order.order_number}</CardDescription>
                   </div>
-                  <Badge variant="secondary">{statusLabel[order.status] ?? order.status}</Badge>
+                  <Badge className={buyerStatusTone(order.status)}>
+                    {buyerStatusLabel(order.status)}
+                  </Badge>
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -137,6 +142,12 @@ export default async function CheckoutSuccessPage({
       </div>
 
       <div className="mt-8 flex flex-col gap-2 sm:flex-row sm:justify-center">
+        <Button asChild variant="outline" className="gap-2">
+          <Link href="/pesanan">
+            <ReceiptText className="size-4" aria-hidden="true" />
+            Riwayat pesanan
+          </Link>
+        </Button>
         <Button asChild variant="outline" className="gap-2">
           <Link href="/">
             <ShoppingBag className="size-4" aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { Store } from "lucide-react";
+import { ReceiptText, Store } from "lucide-react";
 import Link from "next/link";
 
 import { CartSheet } from "@/components/store/cart-sheet";
@@ -27,9 +27,19 @@ export function SiteHeader() {
           <Button asChild variant="ghost" size="sm">
             <Link href="/#toko">Toko</Link>
           </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/pesanan">Pesanan saya</Link>
+          </Button>
         </nav>
 
-        <CartSheet />
+        <div className="flex items-center gap-1">
+          <Button asChild variant="ghost" size="icon" className="sm:hidden">
+            <Link href="/pesanan" aria-label="Riwayat pesanan">
+              <ReceiptText className="size-5" aria-hidden="true" />
+            </Link>
+          </Button>
+          <CartSheet />
+        </div>
       </div>
     </header>
   );

@@ -21,7 +21,11 @@ function rateKey(rate: Pick<ShippingRateOption, "courier" | "service">): string 
 function serviceLabel(rate: ShippingRateOption): string {
   const description = rate.description.trim();
 
-  if (!description || /^\d+$/.test(description) || description.toLowerCase() === rate.service.toLowerCase()) {
+  if (
+    !description ||
+    /^\d+$/.test(description) ||
+    description.toLowerCase() === rate.service.toLowerCase()
+  ) {
     return rate.service;
   }
 
@@ -65,8 +69,7 @@ export function ShippingOptions({
     return {
       cheapestKey: byCost[0] ? rateKey(byCost[0]) : null,
       // Tanpa estimasi waktu, label "Tercepat" tidak bermakna.
-      fastestKey:
-        fastest && Number.isFinite(etdMinDays(fastest.etd)) ? rateKey(fastest) : null,
+      fastestKey: fastest && Number.isFinite(etdMinDays(fastest.etd)) ? rateKey(fastest) : null,
       couriers: [...courierMap.entries()]
         .map(([code, info]) => ({ code, ...info }))
         .sort((a, b) => a.minCost - b.minCost),
@@ -89,9 +92,7 @@ export function ShippingOptions({
   const visible =
     expanded || sorted.length <= INITIAL_VISIBLE
       ? sorted
-      : sorted.filter(
-          (rate, index) => index < INITIAL_VISIBLE || rateKey(rate) === selectedKey,
-        );
+      : sorted.filter((rate, index) => index < INITIAL_VISIBLE || rateKey(rate) === selectedKey);
   const hiddenCount = sorted.length - visible.length;
 
   const chipClass = (active: boolean) =>

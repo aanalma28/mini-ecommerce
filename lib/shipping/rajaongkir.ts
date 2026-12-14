@@ -176,7 +176,11 @@ export function isRelevantService(
   const service = rate.service.trim().toUpperCase();
   const text = `${rate.service} ${rate.description}`.toLowerCase();
 
-  if (/motor|\d{2,4}\s*cc\b/.test(text) || /^T\d{2}$/.test(service) || /^JTR\s*[<>]/.test(service)) {
+  if (
+    /motor|\d{2,4}\s*cc\b/.test(text) ||
+    /^T\d{2}$/.test(service) ||
+    /^JTR\s*[<>]/.test(service)
+  ) {
     return false;
   }
 

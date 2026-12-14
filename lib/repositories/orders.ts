@@ -1,6 +1,7 @@
 import { AppError, mapSupabaseError } from "@/lib/errors";
 import { resolvePagination, type Paginated, type PaginationInput } from "@/lib/pagination";
 import { createSupabaseServiceClient } from "@/lib/supabase/server";
+import type { OrderSnapshot } from "@/lib/orders/history";
 import type { OrderStatus, OrderWithItems, OrderWithStore } from "@/types/domain";
 
 const ORDER_SELECT = "*, order_items(*)";
@@ -136,4 +137,82 @@ export async function countOrdersByStore(storeId: string): Promise<number> {
   }
 
   return count ?? 0;
+}
+
+const ORDER_SUMMARY_SELECT =
+  "checkout_token, order_number, status, subtotal, shipping_cost, shipping_pending, total, updated_at, stores!inner(name,slug), order_items(product_name,quantity)";
+
+type OrderSummaryRow = {
+  checkout_token: string;
+  order_number: string;
+  status: OrderStatus;
+  subtotal: number;
+  shipping_cost: number;
+  shipping_pending: boolean;
+  total: number;
+  updated_at: string;
+  stores: { name: string; slug: string } | null;
+  order_items: { product_name: string; quantity: number }[] | null;
+};
+
+/**
+ * Ringkasan pesanan untuk riwayat pembeli, dikelompokkan per token checkout.
+ * Sengaja tidak memuat data pribadi (nama, telepon, alamat): token bisa saja
+ * tersalin ke perangkat lain, jadi detail lengkap hanya ada di halaman invoice.
+ */
+export async function listOrderSummariesByTokens(
+  checkoutTokens: string[],
+): Promise<Record<string, OrderSnapshot[]>> {
+  const tokens = [...new Set(checkoutTokens)];
+
+  if (tokens.length === 0) {
+    return {};
+  }
+
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select(ORDER_SUMMARY_SELECT)
+    .in("checkout_token", tokens)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    throw mapSupabaseError(error);
+  }
+
+  const result: Record<string, OrderSnapshot[]> = {};
+
+  for (const row of (data ?? []) as unknown as OrderSummaryRow[]) {
+    (result[row.checkout_token] ??= []).push(toOrderSnapshot(row));
+  }
+
+  return result;
+}
+
+export function toOrderSnapshot(row: {
+  order_number: string;
+  status: string;
+  subtotal: number;
+  shipping_cost: number;
+  shipping_pending: boolean;
+  total: number;
+  updated_at: string;
+  stores: { name: string; slug: string } | null;
+  order_items: { product_name: string; quantity: number }[] | null;
+}): OrderSnapshot {
+  const items = row.order_items ?? [];
+
+  return {
+    orderNumber: row.order_number,
+    storeName: row.stores?.name ?? "Toko",
+    storeSlug: row.stores?.slug ?? "",
+    status: row.status,
+    subtotal: Number(row.subtotal),
+    shippingCost: Number(row.shipping_cost),
+    shippingPending: row.shipping_pending,
+    total: Number(row.total),
+    itemCount: items.reduce((total, item) => total + item.quantity, 0),
+    itemNames: items.map((item) => item.product_name).slice(0, 5),
+    updatedAt: row.updated_at,
+  };
 }
