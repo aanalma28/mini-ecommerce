@@ -189,12 +189,12 @@ export function ShippingOptions({
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
-                    <Truck className="size-3" aria-hidden="true" />
+                    <Truck className="size-3 shrink-0" aria-hidden="true" />
                     {serviceLabel(rate)}
                   </span>
                   {rate.etd ? (
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="size-3" aria-hidden="true" />
+                      <Clock className="size-3 shrink-0" aria-hidden="true" />
                       Estimasi {rate.etd}
                     </span>
                   ) : null}

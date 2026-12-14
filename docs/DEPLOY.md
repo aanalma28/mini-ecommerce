@@ -10,7 +10,7 @@ seed lebih dulu, lalu deploy aplikasi.
 - Node.js ≥ 20.9 (disarankan 22/24).
 - Project Supabase (Postgres + Storage + Realtime) sudah dibuat.
 - Akun Vercel dan akses ke project/environment.
-- Kunci RajaOngkir Starter (opsional; tanpa kunci, checkout memakai
+- Kunci API RajaOngkir Komerce (opsional; tanpa kunci, checkout memakai
   `shipping_pending`).
 - Domain production (opsional; `NEXT_PUBLIC_APP_URL` wajib HTTPS).
 
@@ -28,9 +28,9 @@ untuk Production dan Preview bila perlu.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Ya | Aman di browser; RLS tetap aktif. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Ya | **Server-only**. Jangan pernah diberi prefix `NEXT_PUBLIC_`. |
 | `ADMIN_JWT_SECRET` | Ya | ≥ 32 byte acak. `openssl rand -base64 32`. Perubahan mencabut sesi & topik realtime. |
-| `RAJAONGKIR_SHIPPING_COST_API_KEY` | Opsional | Kunci Starter. Tanpa kunci: fallback `shipping_pending`. |
-| `RAJAONGKIR_BASE_URL` | Opsional | Default `https://api.rajaongkir.com/starter`. |
-| `RAJAONGKIR_COURIERS` | Opsional | Default `jne,tiki,pos` untuk paket Starter. |
+| `RAJAONGKIR_SHIPPING_COST_API_KEY` | Opsional | Kunci RajaOngkir Komerce. Tanpa kunci: fallback `shipping_pending`. |
+| `RAJAONGKIR_BASE_URL` | Opsional | Default `https://rajaongkir.komerce.id/api/v1`. Alamat lama otomatis dialihkan. |
+| `RAJAONGKIR_COURIERS` | Opsional | Kosongkan untuk default 12 kurir (`jne,jnt,sicepat,anteraja,ide,pos,tiki,wahana,lion,sap,spx,ninja`). |
 | `CRON_SECRET` | Disarankan | Bearer token untuk `/api/cron/cleanup`. |
 | `SUPABASE_DB_URL` | Tidak | Hanya untuk migrasi/integration test lokal; jangan isi di Vercel runtime. |
 

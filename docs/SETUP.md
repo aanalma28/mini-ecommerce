@@ -28,7 +28,7 @@ SUPABASE_SERVICE_ROLE_KEY=...
 SUPABASE_DB_URL=postgresql://postgres.<project-ref>:...@aws-0-<region>.pooler.supabase.com:5432/postgres
 ADMIN_JWT_SECRET=...
 RAJAONGKIR_SHIPPING_COST_API_KEY=...
-RAJAONGKIR_BASE_URL=https://api.rajaongkir.com/starter
+RAJAONGKIR_BASE_URL=https://rajaongkir.komerce.id/api/v1
 ```
 
 Buat `ADMIN_JWT_SECRET` dengan:
@@ -152,17 +152,27 @@ select public.set_store_status('<store_id>'::uuid, 'suspended', '<superadmin_id>
 
 - API key **global** dari `.env.local`:
   `RAJAONGKIR_SHIPPING_COST_API_KEY`.
-- **Kota asal berbeda per toko**, disimpan di `stores`:
-  `origin_city_id`, `origin_city`, `origin_province`, `origin_postal_code`,
-  `origin_address`.
-- `origin_city_id` adalah ID kota/kabupaten dari API RajaOngkir.
-- `RAJAONGKIR_COURIERS` default `jne,tiki,pos` untuk paket Starter.
+- Endpoint: **RajaOngkir Komerce** `https://rajaongkir.komerce.id/api/v1`.
+  API lama `api.rajaongkir.com` sudah dimatikan; bila `RAJAONGKIR_BASE_URL`
+  masih berisi alamat lama, kode otomatis memakai endpoint Komerce.
+- **Lokasi asal berbeda per toko**, disimpan di `stores`. Yang dipakai untuk
+  ongkir adalah `origin_postal_code`; kode pos di-resolve ke ID destinasi
+  Komerce (`/destination/domestic-destination`). `origin_city_id` hanya
+  cadangan bila kode pos tidak dikenali.
+- Tujuan di-resolve dari kode pos + kelurahan/kecamatan pembeli, lalu tarif
+  diambil dari `/calculate/domestic-cost` untuk semua kurir sekaligus.
+- `RAJAONGKIR_COURIERS` kosong = default
+  `jne,jnt,sicepat,anteraja,ide,pos,tiki,wahana,lion,sap,spx,ninja`.
+  Kode yang tidak didukung diabaikan (Komerce menolak seluruh request bila ada
+  kode tidak valid).
+- Layanan yang tidak relevan untuk paket belanja disaring di server: kirim
+  motor, barang berbahaya/berharga, dokumen, JNE SPS, dan truk/kargo untuk
+  paket < 10 kg.
+- Autocomplete kode pos (`/api/postal-codes`) memakai API yang sama untuk kode
+  pos 5 digit; tabel `postal_codes` hanya cadangan.
+- Cache: destinasi 24 jam, tarif 10 menit (hemat kuota harian).
 - Penjual mengisi lokasi ini lewat dashboard (Segmen 7). Sebelum lengkap,
   toko tidak bisa diaktifkan dan checkout ke toko tersebut diblokir.
-- Sesuaikan `RAJAONGKIR_BASE_URL` dengan paket yang dipakai:
-  - `starter`: `https://api.rajaongkir.com/starter`
-  - `basic`: `https://api.rajaongkir.com/basic`
-  - `pro`: `https://pro.rajaongkir.com/api`
 
 Jika API gagal/kuota habis, checkout memakai fallback
 `shipping_pending = true` dan ongkir dikonfirmasi penjual via WhatsApp.

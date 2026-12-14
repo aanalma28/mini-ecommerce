@@ -1,11 +1,11 @@
 # Screenshot Aplikasi
 
-Diambil dari production [https://mini-ecommerce-mu-lime.vercel.app](https://mini-ecommerce-mu-lime.vercel.app) pada 11 Desember 2026.
+Diambil dari production [https://mini-ecommerce-mu-lime.vercel.app](https://mini-ecommerce-mu-lime.vercel.app) pada 11 Desember 2026; halaman pembeli 08–11 ditambahkan 14 Desember 2026.
 Semua halaman diambil dalam dua ukuran: **desktop 1440×1000** dan **mobile Pixel 7**.
 
 ## Pembeli (tanpa login)
 
-Alur publik: beranda, katalog, toko, detail produk, keranjang, checkout, dan daftar penjual.
+Alur publik: beranda, katalog, toko, detail produk, keranjang, checkout 3 langkah, invoice, riwayat pesanan, dan daftar penjual. Data pembeli pada screenshot adalah data contoh.
 
 | Halaman | Desktop | Mobile |
 | --- | --- | --- |
@@ -16,6 +16,10 @@ Alur publik: beranda, katalog, toko, detail produk, keranjang, checkout, dan daf
 | Daftar penjual | [Lihat](pembeli/desktop/05-daftar-penjual.jpg) | [Lihat](pembeli/mobile/05-daftar-penjual.jpg) |
 | Keranjang dengan item | [Lihat](pembeli/desktop/06-keranjang.jpg) | [Lihat](pembeli/mobile/06-keranjang.jpg) |
 | Checkout langkah 1 | [Lihat](pembeli/desktop/07-checkout.jpg) | [Lihat](pembeli/mobile/07-checkout.jpg) |
+| Checkout langkah 2 — kode pos & pilihan ongkir | [Lihat](pembeli/desktop/08-checkout-ongkir.jpg) | [Lihat](pembeli/mobile/08-checkout-ongkir.jpg) |
+| Checkout langkah 3 — review | [Lihat](pembeli/desktop/09-checkout-review.jpg) | [Lihat](pembeli/mobile/09-checkout-review.jpg) |
+| Invoice / pesanan dibuat | [Lihat](pembeli/desktop/10-invoice.jpg) | [Lihat](pembeli/mobile/10-invoice.jpg) |
+| Riwayat pesanan (tanpa login) | [Lihat](pembeli/desktop/11-riwayat-pesanan.jpg) | [Lihat](pembeli/mobile/11-riwayat-pesanan.jpg) |
 
 ## Penjual
 

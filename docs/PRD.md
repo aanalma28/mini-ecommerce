@@ -3,11 +3,11 @@
 | Atribut | Nilai |
 | --- | --- |
 | Nama produk | Mini E-Commerce (`mini-ecommerce`) |
-| Versi dokumen | 2.0 (Marketplace multi-penjual) |
-| Tanggal | 10 Desember 2026 |
+| Versi dokumen | 2.1 (Marketplace multi-penjual + pembaruan pasca-rilis) |
+| Tanggal | 10 Desember 2026 · diperbarui 14 Desember 2026 |
 | Pemilik produk | Pemilik platform |
-| Status | Menunggu review sebelum implementasi S2 |
-| Dokumen terkait | [`docs/ERD.md`](./ERD.md) · [`docs/SETUP.md`](./SETUP.md) |
+| Status | Terimplementasi & live di [mini-ecommerce-mu-lime.vercel.app](https://mini-ecommerce-mu-lime.vercel.app) |
+| Dokumen terkait | [`ERD.md`](./ERD.md) · [`FLOWCHART.md`](./FLOWCHART.md) · [`LOG-PROMPT-AI.md`](./LOG-PROMPT-AI.md) · [`SETUP.md`](./SETUP.md) · [`screenshots/`](./screenshots/README.md) |
 
 ---
 
@@ -17,9 +17,15 @@ Mini E-Commerce adalah **marketplace multi-penjual** di mana pembeli dapat memes
 
 Pendaftaran penjual terbuka untuk publik, tetapi toko berstatus **pending** sampai disetujui **superadmin**. Penjual yang sudah aktif mengelola produk, pesanan, pengaturan toko, dan melihat insight cart untuk tokonya sendiri. Superadmin mengelola persetujuan toko dan melihat ringkasan seluruh platform.
 
-**Stack:** Next.js 16 (App Router) · PostgreSQL (Supabase) · Supabase Storage · Supabase Realtime · Vercel · RajaOngkir (satu API key global, origin per toko) · WhatsApp `wa.me`.
+**Stack:** Next.js 16 (App Router) · PostgreSQL (Supabase) · Supabase Storage · Supabase Realtime · Vercel · RajaOngkir via Komerce (satu API key global, origin per toko) · WhatsApp `wa.me`.
 
 > **Perubahan dari versi 1.0:** sistem berpindah dari single-tenant (`store_settings` singleton, satu nomor WhatsApp) menjadi marketplace (`stores` per penjual, `store_id` pada produk/order/event, approval superadmin, checkout terpisah per toko).
+
+> **Perubahan versi 2.1 (14 Des 2026, setelah uji di production):**
+> 1. **Migrasi RajaOngkir ke Komerce.** Endpoint lama `api.rajaongkir.com` sudah dimatikan sehingga ongkir & autocomplete kode pos gagal. Sekarang memakai `rajaongkir.komerce.id/api/v1`; asal & tujuan di-resolve lewat **kode pos** ke ID destinasi.
+> 2. **Kode pos seluruh Indonesia.** Autocomplete wilayah memakai API RajaOngkir sebagai sumber utama; tabel `postal_codes` hanya cadangan.
+> 3. **Pilihan ongkir fleksibel.** 12 kurir dalam satu request, layanan tidak relevan disaring (kirim motor, kargo untuk paket < 10 kg, barang berbahaya, dokumen), urutan Termurah/Tercepat, dan filter per kurir.
+> 4. **Riwayat pesanan pembeli tanpa login** di `localStorage` (`me.orders.v1`) dengan status yang selalu diambil terbaru dari server.
 
 ---
 
@@ -100,7 +106,7 @@ Satu akun penjual memiliki **satu toko** pada MVP. Dukungan beberapa staf per to
 ## 6. Asumsi & Keputusan
 
 1. Satu domain, toko diakses lewat slug `/toko/[slug]`.
-2. Satu API key RajaOngkir global (`RAJAONGKIR_SHIPPING_COST_API_KEY`) dipakai server; **kota asal disimpan per toko**.
+2. Satu API key RajaOngkir global (`RAJAONGKIR_SHIPPING_COST_API_KEY`) dipakai server; **kode pos asal disimpan per toko** dan di-resolve ke ID destinasi Komerce saat menghitung ongkir.
 3. Cart boleh berisi produk dari beberapa toko, maksimal **5 toko** dan **20 produk** per checkout.
 4. Checkout membuat **satu order per toko** dengan `checkout_token` yang sama.
 5. Pesan WhatsApp dibuat per toko dan ditujukan ke nomor WhatsApp toko tersebut.
@@ -109,6 +115,8 @@ Satu akun penjual memiliki **satu toko** pada MVP. Dukungan beberapa staf per to
 8. Mata uang IDR, zona waktu `Asia/Jakarta`, bahasa Indonesia.
 9. `localStorage` bersifat per-perangkat; cart tidak disinkronkan antar-device.
 10. Tidak ada data pribadi pembeli di event cart.
+11. Ongkir dihitung dari **berat asli** (berat produk × qty, termasuk kemasan); berat volume (P×L×T) belum dihitung.
+12. Riwayat pesanan pembeli disimpan per perangkat; `checkout_token` berfungsi sebagai kunci akses invoice.
 
 ---
 
@@ -121,7 +129,7 @@ flowchart LR
     SA["Superadmin"] -->|"cookie JWT superadmin"| N
     N -->|"service role (server)"| DB[("Supabase PostgreSQL")]
     N -->|"upload"| ST["Supabase Storage"]
-    N -->|"tarif per origin toko"| RO["RajaOngkir"]
+    N -->|"kode pos → ID destinasi + tarif"| RO["RajaOngkir (Komerce)"]
     N -->|"wa.me per toko"| WA["WhatsApp penjual"]
     DB -.->|"Realtime + RLS"| N
 ```
@@ -195,7 +203,8 @@ flowchart TD
     K --> CO["Checkout 3 langkah"]
     CO --> O["1 order per toko + ongkir per origin"]
     O --> WA["Pesan WhatsApp per toko"]
-    WA --> S["Halaman sukses: daftar order & tombol WA"]
+    WA --> S["Halaman sukses/invoice: daftar order & tombol WA"]
+    S --> R["Riwayat pesanan (localStorage) + status terbaru dari server"]
 ```
 
 ### 8.3 Checkout tiga langkah
@@ -247,8 +256,9 @@ Prioritas: **M** Must, **S** Should, **C** Could.
 | --- | --- | --- | --- |
 | CHK-01 | Progress bar “Langkah X dari 3” | M | Sticky, mobile-friendly |
 | CHK-02 | Langkah 1: nama, email, HP | M | 3 field, autocomplete, validasi format |
-| CHK-03 | Langkah 2: autocomplete wilayah via kode pos | M | Kode pos 5 digit → kelurahan/kecamatan/kota/provinsi terisi |
+| CHK-03 | Langkah 2: autocomplete wilayah via kode pos | M | Kode pos 5 digit → kelurahan/kecamatan/kota/provinsi terisi untuk **seluruh Indonesia** (API RajaOngkir; tabel `postal_codes` sebagai cadangan) |
 | CHK-04 | Ongkir per toko berdasarkan origin masing-masing | M | Berat dihitung per toko; kurir/layanan dapat dipilih per toko |
+| CHK-14 | Pilihan ongkir fleksibel | S | 12 kurir; layanan motor/kargo/dokumen/barang berbahaya disaring; urut Termurah/Tercepat; filter per kurir; label Termurah & Tercepat; termurah terpilih otomatis |
 | CHK-05 | Fallback ongkir gagal | M | Opsi “dikonfirmasi penjual”; order `shipping_pending` |
 | CHK-06 | Langkah 3: review per toko + grand total | M | Rincian item, subtotal, ongkir, total benar |
 | CHK-07 | Buat N order dengan satu `checkout_token` | M | Atomik: semua order dibuat atau tidak sama sekali |
@@ -338,6 +348,17 @@ Prioritas: **M** Must, **S** Should, **C** Could.
 | RT-03 | Indikator koneksi & reconnect | M | Backoff maks. 30 detik |
 | RT-04 | Fallback polling | M | 15 detik |
 
+### 9.11 Riwayat pesanan pembeli (ORD)
+
+| ID | Kebutuhan | Prioritas | Kriteria penerimaan |
+| --- | --- | --- | --- |
+| ORD-01 | Halaman `/pesanan` tanpa login | M | Daftar checkout terbaru dulu: tanggal, toko, nomor order, barang, total, status |
+| ORD-02 | Disimpan di `localStorage` `me.orders.v1` | M | Hanya token + ringkasan; maks. 50 checkout; data rusak diabaikan |
+| ORD-03 | Status selalu dari server | M | `POST /api/orders/status` saat halaman dibuka, tab kembali aktif, tiap 60 detik, dan tombol “Perbarui status” |
+| ORD-04 | Invoice otomatis tercatat | M | Membuka `/checkout/sukses/[token]` menambah checkout ke riwayat (termasuk dari perangkat lain) |
+| ORD-05 | Privasi | M | API status tidak mengembalikan nama/HP/alamat; validasi UUID; rate limit 30/menit |
+| ORD-06 | Hapus dari riwayat | S | Konfirmasi; hanya menghapus dari perangkat, pesanan di server tetap |
+
 ---
 
 ## 10. State di Browser
@@ -346,6 +367,7 @@ Prioritas: **M** Must, **S** Should, **C** Could.
 | --- | --- | --- | --- |
 | `me.cart.v2` | localStorage | Item + `storeId`, `storeSlug`, `storeName` | Sampai checkout sukses/dihapus |
 | `me.session.v1` | localStorage | UUID anonim untuk event cart | 1 tahun |
+| `me.orders.v1` | localStorage | Riwayat pesanan: `checkoutToken` + ringkasan (status disegarkan dari server) | Sampai dihapus pembeli (maks. 50) |
 | `me.checkout.v2` | sessionStorage | Draft identitas, alamat, pilihan ongkir per toko | Sesi tab |
 | `me.theme` | localStorage | Preferensi tema (opsional) | Persisten |
 
@@ -404,6 +426,7 @@ Mobile 360–639 px (1 kolom, CTA sticky, grup toko dapat dilipat), tablet 640�
 | GET | `/api/postal-codes?q=` | Publik | Autocomplete wilayah |
 | POST | `/api/shipping/rates` | Publik | Tarif per toko (origin toko) |
 | POST | `/api/checkout` | Publik | Buat N order atomik + link WhatsApp |
+| POST | `/api/orders/status` | Publik (token, rate limited) | Status & ringkasan terbaru untuk riwayat pembeli (tanpa PII) |
 | GET | `/api/checkout/[token]` | Publik (token) | Ringkasan order untuk halaman sukses |
 | POST | `/api/admin/auth/login` | Publik | Login seller/superadmin |
 | POST | `/api/admin/auth/refresh` | Cookie | Rotasi sesi |
@@ -490,7 +513,8 @@ Semua API seller/superadmin wajib memeriksa role dan `store_id` di server. Error
 | S6 | Checkout split + ongkir per toko + WhatsApp | Selesai |
 | S7 | Pengaturan toko + manajemen toko superadmin | Selesai |
 | S8 | Dashboard seller/superadmin + insight + realtime | Selesai |
-| S9 | Hardening, E2E, deploy | Kode selesai; deploy Vercel tertunda |
+| S9 | Hardening, E2E, deploy | Selesai; live di Vercel + CI GitHub Actions |
+| S10 | Pasca-rilis: migrasi RajaOngkir Komerce, ongkir fleksibel, riwayat pesanan | Selesai |
 
 ---
 
@@ -507,6 +531,10 @@ Semua API seller/superadmin wajib memeriksa role dan `store_id` di server. Error
 | Toko suspended masih punya order | Kebingungan | Order existing tetap bisa diselesaikan; storefront disembunyikan |
 | Slug toko/produk bentrok | URL rusak | Unik global untuk toko; unik per toko untuk produk |
 | Stok oversell | Komplain | Update stok atomik saat order dibuat |
+| API pihak ketiga berubah/dimatikan (terjadi: RajaOngkir lama mati) | Ongkir gagal | Fallback `shipping_pending`; URL lama otomatis dialihkan + peringatan di log; cache hasil |
+| Kuota harian API ongkir habis | Ongkir & kode pos gagal | Cache destinasi 24 jam & tarif 10 menit; cari kode pos hanya saat 5 digit; fallback tabel `postal_codes` |
+| Riwayat pesanan hilang (data browser dihapus/ganti HP) | Pembeli kehilangan daftar | Pesanan tetap di server; invoice bisa dibuka lagi dari link di WhatsApp |
+| Berat volume tidak dihitung | Ongkir checkout < tagihan kurir | Penjual mengisi berat termasuk kemasan; rencana input P×L×T |
 
 ---
 
@@ -534,11 +562,16 @@ Semua API seller/superadmin wajib memeriksa role dan `store_id` di server. Error
 | D5 | Reset + squash baseline | Skema single-tenant diganti total |
 | D6 | Integration test memakai data uji + cleanup di DB utama | Project test dibatalkan |
 | D7 | Realtime memakai Supabase Realtime | Vercel tidak mendukung Socket.IO server persisten |
+| D8 | Migrasi ke RajaOngkir Komerce; lokasi di-resolve via kode pos | API lama dimatikan; ID kota lama tidak kompatibel |
+| D9 | Kode pos dari API dulu, tabel lokal sebagai cadangan | Data lokal hanya contoh; API mencakup seluruh Indonesia |
+| D10 | Saring layanan ongkir di server | Opsi motor/kargo Rp440 rb–1,6 jt membingungkan untuk paket ringan |
+| D11 | Riwayat pesanan di `localStorage`, status dari server via `checkout_token` | Tetap tanpa login; status selalu akurat |
 
 ---
 
 ## 19. Pertanyaan Terbuka
 
-1. Paket RajaOngkir yang dipakai (`starter`/`basic`/`pro`) — memengaruhi apakah origin memakai `city_id` atau `subdistrict_id`.
+1. ~~Paket RajaOngkir yang dipakai (`starter`/`basic`/`pro`).~~ **Diputuskan:** API lama dimatikan; memakai RajaOngkir Komerce dengan ID destinasi tingkat kelurahan yang di-resolve dari kode pos.
+4. Perlukah input ukuran paket (P×L×T) agar berat volume ikut dihitung?
 2. Apakah superadmin boleh mengubah produk penjual, atau hanya read-only + suspend.
 3. ~~Kebijakan stok: saat ini direncanakan potong saat order dibuat dan kembalikan saat `cancelled`.~~ **Diputuskan:** stok dipotong atomik di `create_checkout` dan dikembalikan sekali saat `cancelled` lewat `set_order_status`; order batal tidak dapat diaktifkan kembali.

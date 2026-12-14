@@ -13,7 +13,7 @@ superadmin sebelum aktif.
 - Next.js 16 (App Router, TypeScript, Turbopack)
 - Tailwind CSS 4 + shadcn/ui (Radix)
 - PostgreSQL via Supabase + Storage + Realtime
-- Vercel (deploy), RajaOngkir (satu key global, origin per toko), WhatsApp `wa.me`
+- Vercel (deploy), RajaOngkir Komerce (satu key global, origin per toko via kode pos), WhatsApp `wa.me`
 - Vitest + Testing Library (unit/integration), Playwright (E2E)
 
 ## Prasyarat

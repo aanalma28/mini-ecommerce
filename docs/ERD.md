@@ -3,7 +3,7 @@
 | Atribut | Nilai |
 | --- | --- |
 | Versi | 2.0 (Marketplace multi-penjual) |
-| Tanggal | 10 Desember 2026 |
+| Tanggal | 10 Desember 2026 · diperbarui 14 Desember 2026 |
 | Database | PostgreSQL 15+ (Supabase) |
 | Dokumen terkait | [`docs/PRD.md`](./PRD.md) · [`docs/SETUP.md`](./SETUP.md) |
 | Source of truth SQL | [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql) |
@@ -14,13 +14,13 @@
 
 1. **Satu penjual, satu toko.** `stores.owner_id` unik dan merujuk ke `admins.id`.
 2. **Isolasi lewat `store_id`.** Produk, pesanan, dan event cart selalu membawa `store_id`; RLS memfilter berdasarkan klaim JWT.
-3. **Cart tidak masuk database.** Cart hidup di `localStorage`; database hanya menyimpan event anonim untuk insight.
+3. **Cart tidak masuk database.** Cart hidup di `localStorage`; database hanya menyimpan event anonim untuk insight. Riwayat pesanan pembeli juga di `localStorage` (`me.orders.v1`, hanya `checkout_token` + ringkasan); status diambil dari tabel `orders` lewat `checkout_token`, jadi tidak ada tabel baru.
 4. **Checkout dipecah per toko.** Satu `checkout_token` dapat menghasilkan beberapa order, satu per toko, dengan `UNIQUE (checkout_token, store_id)` untuk idempotensi.
 5. **Snapshot order.** `order_items` menyimpan nama, SKU, dan harga saat transaksi.
 6. **Soft delete produk.** Produk yang sudah dipesan diarsipkan, bukan dihapus permanen.
 7. **Uang memakai `numeric`**, waktu memakai `timestamptz` (ditampilkan WIB).
 8. **Approval toko.** Toko baru `pending`; superadmin mengubah status dan mengaktifkan akun pemilik.
-9. **Satu API key RajaOngkir global**, tetapi origin (`origin_city`, `origin_postal_code`) disimpan per toko. `origin_city_id` (ID destinasi RajaOngkir) diisi saat modul ongkir (S6).
+9. **Satu API key RajaOngkir global**, tetapi origin (`origin_city`, `origin_postal_code`) disimpan per toko. Ongkir memakai `origin_postal_code` yang di-resolve ke ID destinasi RajaOngkir Komerce; `origin_city_id` hanya cadangan.
 10. **RLS aktif.** Operasi tulis dari aplikasi memakai `service_role` di server; Realtime memakai JWT admin dengan `store_id`.
 
 ---
